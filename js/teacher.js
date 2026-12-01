@@ -63,6 +63,7 @@
     $('sTitle').value = data.settings.title;
     $('sClass').value = data.settings.className;
     $('shareUrl').value = shareUrl();
+    try { localStorage.setItem('poetry-book-code', data.settings.code); } catch (e) { /* 무시 */ }
     $('openBtn').href = shareUrl();
   }
 

@@ -24,14 +24,18 @@
   const audCache = new Map();
 
   /* ───── 시작 ───── */
+  const CODE_KEY = 'poetry-book-code';
+  const savedCode = () => { try { return localStorage.getItem(CODE_KEY) || ''; } catch (e) { return ''; } };
+
   restoreToggles();
   if (!code) {
-    showMessageCover('시집 링크가 올바르지 않아요', '선생님께 받은 링크로 다시 열어 주세요.', true);
+    showHome();
   } else {
     showLoadingCover();
     API.call('bookInfo', { code })
       .then((data) => {
         info = data;
+        try { localStorage.setItem(CODE_KEY, code); } catch (e) { /* 무시 */ } // 첫 화면 '시집 보기'에서 다시 쓰기
         const title = info.title || '우리 반 시집';
         document.title = title;
         $('tbTitle').textContent = title;
@@ -43,7 +47,34 @@
         const start = m ? Math.min(Number(m[1]), pages.length - 1) : 0;
         goTo(start, 0);
       })
-      .catch((e) => showMessageCover('시집을 열 수 없어요', e.message, false));
+      .catch((e) => {
+        if (/링크가 올바르지/.test(e.message) && savedCode() === code) {
+          try { localStorage.removeItem(CODE_KEY); } catch (er) { /* 무시 */ }
+        }
+        showMessageCover('시집을 열 수 없어요', e.message, true);
+      });
+  }
+
+  /* ───── 첫 화면 (학생·선생님·시집 보기) ───── */
+  function showHome() {
+    document.body.classList.add('home-mode');
+    $('home').classList.remove('hidden');
+    $('homeMaker').textContent = `만든이 ${APP_CONFIG.MAKER} · ${APP_CONFIG.VERSION}`;
+    $('homeBook').addEventListener('click', () => {
+      const c = savedCode();
+      if (c) { location.href = `index.html?book=${encodeURIComponent(c)}`; return; }
+      $('codeBox').classList.remove('hidden');
+      $('codeInput').focus();
+    });
+    const open = () => {
+      const v = $('codeInput').value.trim();
+      if (!v) return;
+      const m = v.match(/[?&]book=([^&#\s]+)/);
+      const c = m ? decodeURIComponent(m[1]) : v;
+      location.href = `index.html?book=${encodeURIComponent(c)}`;
+    };
+    $('codeOpen').addEventListener('click', open);
+    $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
   }
 
   /* ───── 장 만들기 ───── */
@@ -70,8 +101,7 @@
   function showMessageCover(title, msg, withLinks) {
     const links = withLinks
       ? `<div class="row" style="justify-content:center;margin-top:26px">
-           <a class="btn small" href="student.html">학생: 시 올리기</a>
-           <a class="btn small ghost" href="teacher.html">선생님</a></div>` : '';
+           <a class="btn small" href="index.html">처음 화면으로</a></div>` : '';
     placeSingle(el('div', 'page cover', `<div class="deco">· · ·</div><h1 style="font-size:1.8rem">${esc(title)}</h1>
       <p class="cls" style="font-size:1rem">${esc(msg)}</p>${links}${maker()}`));
     setNav(false, false);

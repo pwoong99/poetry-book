@@ -165,3 +165,29 @@ body.viewer {
   .ptime { min-width: 64px; font-size: .8rem; }
   .tg { font-size: .82rem; }
 }
+
+/* 첫 화면 */
+body.home-mode #app { display: none; }
+body.home-mode { overflow: auto; }
+.home { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 18px; }
+.home-inner { width: 100%; max-width: 860px; text-align: center; }
+.home-deco { font-size: 2.4rem; color: var(--accent); opacity: .7; }
+.home h1 { font-family: var(--font-poem); font-size: clamp(2.2rem, 6vw, 3.4rem); margin: 8px 0 4px; }
+.home-sub { color: var(--ink-soft); margin: 0 0 30px; }
+.home-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.home-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 30px 16px; border-radius: 18px; border: 1.5px solid var(--line);
+  background: #fff; box-shadow: var(--shadow); cursor: pointer; text-decoration: none; color: var(--ink);
+  transition: transform .1s, border-color .15s;
+}
+.home-btn:hover { border-color: var(--accent); transform: translateY(-2px); }
+.home-btn:active { transform: scale(.98); }
+.home-btn .hi { font-size: 2.6rem; }
+.home-btn b { font-size: 1.3rem; }
+.home-btn small { color: var(--ink-soft); font-size: .92rem; }
+.home-btn.book { background: linear-gradient(160deg, #fffaf0, #f6e6c8); }
+.code-box { margin: 22px auto 0; max-width: 560px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.code-box p { margin: 0 0 10px; }
+.code-box .row input { flex: 1; min-width: 200px; }
+@media (max-width: 640px) { .home-grid { grid-template-columns: 1fr; } .home-btn { padding: 20px 16px; } }

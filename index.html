@@ -12,6 +12,32 @@
 <link rel="stylesheet" href="css/viewer.css">
 </head>
 <body class="viewer">
+<section class="home hidden" id="home">
+  <div class="home-inner">
+    <div class="home-deco">❦</div>
+    <h1>우리 반 시집</h1>
+    <p class="home-sub">시화와 낭독으로 엮은 우리 반 시집</p>
+    <div class="home-grid">
+      <button class="home-btn book" id="homeBook">
+        <span class="hi">📖</span><b>시집 보기</b><small>시화를 넘기며 낭독 듣기</small>
+      </button>
+      <a class="home-btn student" href="student.html">
+        <span class="hi">✏️</span><b>내 시 올리기</b><small>학생: 시화와 낭독 제출</small>
+      </a>
+      <a class="home-btn teacher" href="teacher.html">
+        <span class="hi">🧑‍🏫</span><b>선생님</b><small>확인·공개·공유 링크</small>
+      </a>
+    </div>
+    <div class="code-box hidden" id="codeBox">
+      <p>선생님께 받은 시집 링크(또는 코드)를 붙여 넣어 주세요.</p>
+      <div class="row">
+        <input type="text" id="codeInput" placeholder="https://…/index.html?book=… 또는 코드">
+        <button class="btn primary" id="codeOpen">열기</button>
+      </div>
+    </div>
+    <div class="maker" id="homeMaker"></div>
+  </div>
+</section>
 <div id="app">
   <header class="topbar">
     <div class="tb-title" id="tbTitle">우리 반 시집</div>
