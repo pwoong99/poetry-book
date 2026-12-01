@@ -24,23 +24,64 @@
     ['loginView', 'mainView', 'bootMsg'].forEach((v) => $(v).classList.toggle('hidden', v !== view));
   }
 
-  /* ───── 로그인 ───── */
+  /* ───── 로그인: 번호·이름 고르기 → 비밀번호 ───── */
+  let picked = null;
+
   if (token) {
     show('bootMsg');
     API.call('studentMe', { token })
       .then((st) => { me = st; enterMain(); })
-      .catch(() => { token = ''; sessionStorage.removeItem(TOKEN_KEY); show('loginView'); });
+      .catch(() => { token = ''; sessionStorage.removeItem(TOKEN_KEY); startLogin(); });
   } else {
-    show('loginView');
+    startLogin();
   }
+
+  async function startLogin() {
+    show('loginView');
+    $('pickStep').classList.remove('hidden');
+    $('pwStep').classList.add('hidden');
+    try {
+      const list = await API.call('studentRoster');
+      const box = $('roster');
+      box.innerHTML = '';
+      if (!list.length) { box.innerHTML = '<p class="hint">아직 등록된 학생이 없어요. 선생님께 알려 주세요.</p>'; return; }
+      list.forEach((s) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.innerHTML = `<span class="rn">${esc(s.no)}</span><span>${esc(s.name)}</span>`;
+        b.addEventListener('click', () => pick(s));
+        box.appendChild(b);
+      });
+    } catch (err) {
+      $('roster').innerHTML = '';
+      msg('rosterMsg', esc(err.message) + ' <button class="btn small" onclick="location.reload()">다시 시도</button>', 'error');
+    }
+  }
+
+  function pick(s) {
+    picked = s;
+    $('pickedName').textContent = `${s.no}번 ${s.name}`;
+    $('lpw').value = '';
+    msg('loginMsg', '');
+    $('pickStep').classList.add('hidden');
+    $('pwStep').classList.remove('hidden');
+    setTimeout(() => $('lpw').focus(), 50);
+  }
+
+  $('backBtn').addEventListener('click', () => {
+    picked = null;
+    $('pwStep').classList.add('hidden');
+    $('pickStep').classList.remove('hidden');
+  });
 
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!picked) return;
     const btn = $('loginBtn');
     btn.disabled = true; btn.textContent = '확인 중…';
     msg('loginMsg', '');
     try {
-      const r = await API.call('studentLogin', { id: $('lid').value.trim(), pw: $('lpw').value.trim() });
+      const r = await API.call('studentLogin', { no: picked.no, pw: $('lpw').value.trim() });
       token = r.token; me = r.student;
       sessionStorage.setItem(TOKEN_KEY, token);
       enterMain();

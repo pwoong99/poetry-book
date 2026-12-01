@@ -29,6 +29,9 @@ const KEY = {
 
 const TOKEN_TTL = 6 * 60 * 60; // 6시간
 
+// 학생 비밀번호 규칙: 앞자리 + 번호 두 자리 (예: 1번 → 6301, 15번 → 6315)
+const PW_PREFIX = '63';
+
 /* ───────────────────────── 처음 설정 ───────────────────────── */
 
 function setup() {
@@ -65,7 +68,27 @@ function setup() {
   Logger.log('설정 완료!');
   Logger.log('교사 비밀번호: ' + s[KEY.TEACHER_PW]);
   Logger.log('공유 코드: ' + s[KEY.CODE]);
-  Logger.log('이제 학생 시트에 번호·이름·아이디·비밀번호를 입력하세요.');
+  Logger.log('이제 학생 시트에 번호·이름을 입력한 뒤 fillPasswords를 실행하세요.');
+}
+
+/**
+ * 학생 비밀번호 채우기 (번호·이름을 입력한 뒤 실행)
+ * 비밀번호 칸이 비어 있는 학생만 PW_PREFIX + 번호 두 자리로 채웁니다. (예: 6301)
+ * 이미 적힌 비밀번호는 바꾸지 않아요.
+ */
+function fillPasswords() {
+  const sh = studentSheet_();
+  sh.getRange(1, COL.ID + 1).setValue('아이디(안 씀)');
+  sh.getRange('D:D').setNumberFormat('@'); // 일반 텍스트 서식 다시 확인
+  let count = 0;
+  readStudents_().forEach(function (st) {
+    if (!st.pw) {
+      sh.getRange(st.row, COL.PW + 1).setNumberFormat('@').setValue(defaultPw_(st.no));
+      count++;
+    }
+  });
+  SpreadsheetApp.flush();
+  Logger.log(count + '명의 비밀번호를 채웠어요. (예: 1번 → ' + defaultPw_(1) + ')');
 }
 
 /* ───────────────────────── 웹 요청 처리 ───────────────────────── */
@@ -110,11 +133,19 @@ const ACTIONS = {
   },
 
   /* 학생 */
+  // 로그인 화면에 보여 줄 번호·이름 목록
+  studentRoster: function () {
+    return readStudents_()
+      .sort(function (a, b) { return (Number(a.no) || 0) - (Number(b.no) || 0); })
+      .map(function (st) { return { no: st.no, name: st.name }; });
+  },
+
   studentLogin: function (req) {
-    const id = String(req.id || '').trim();
     const pw = String(req.pw || '').trim();
-    const st = readStudents_().filter(function (x) { return x.id === id; })[0];
-    if (!st || !id || st.pw !== pw) throw new Error('아이디 또는 비밀번호가 맞지 않아요.');
+    const st = findByNo_(req.no);
+    if (!st) throw new Error('학생을 찾을 수 없어요.');
+    const real = st.pw || defaultPw_(st.no); // 비밀번호 칸이 비어 있으면 규칙대로
+    if (!pw || pw !== real) throw new Error('비밀번호가 맞지 않아요.');
     const token = Utilities.getUuid();
     CacheService.getScriptCache().put('s_' + token, String(st.no), TOKEN_TTL);
     return { token: token, student: publicStudent_(st) };
@@ -360,6 +391,10 @@ function makeCode_(len) {
   let s = '';
   for (let i = 0; i < len; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
   return s;
+}
+
+function defaultPw_(no) {
+  return PW_PREFIX + pad2_(no);
 }
 
 function pad2_(n) {
