@@ -1,0 +1,118 @@
+:root {
+  --paper: #fbf6ec;
+  --paper-2: #f3e8d2;
+  --ink: #2f2a24;
+  --ink-soft: #6b6155;
+  --line: #e2d5bc;
+  --accent: #b5543c;
+  --accent-soft: #f6e1d8;
+  --green: #4f7d5a;
+  --green-soft: #e3efe4;
+  --blue: #3f6b8f;
+  --blue-soft: #e2ecf4;
+  --gray-soft: #eeeae3;
+  --radius: 14px;
+  --shadow: 0 6px 24px rgba(60, 40, 20, .10);
+  --font-ui: 'Gowun Dodum', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-poem: 'Gowun Batang', 'Nanum Myeongjo', serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-tap-highlight-color: transparent;
+  line-height: 1.5;
+}
+button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+
+.wrap { max-width: 880px; margin: 0 auto; padding: 20px 18px 60px; }
+
+.app-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 0 18px;
+}
+.app-head h1 { margin: 0; font-family: var(--font-poem); font-size: 1.6rem; font-weight: 700; }
+.app-head .sub { color: var(--ink-soft); font-size: .95rem; }
+
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 22px;
+  margin-bottom: 18px;
+}
+.card h2 { margin: 0 0 14px; font-size: 1.2rem; display: flex; align-items: center; gap: 8px; }
+.card h2 .step {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: .95rem;
+}
+.hint { color: var(--ink-soft); font-size: .92rem; margin: 6px 0 0; }
+
+label.field { display: block; margin-bottom: 14px; }
+label.field > span { display: block; font-weight: 700; margin-bottom: 6px; }
+input[type=text], input[type=password], select {
+  width: 100%; padding: 13px 14px; font-size: 1.1rem;
+  border: 1.5px solid var(--line); border-radius: 10px; background: #fff; outline: none;
+}
+input[type=text]:focus, input[type=password]:focus, select:focus { border-color: var(--accent); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 10px 20px; border-radius: 12px;
+  border: 1.5px solid var(--line); background: #fff; cursor: pointer;
+  font-size: 1.05rem; font-weight: 700; transition: transform .08s, background .15s;
+  text-decoration: none; color: var(--ink);
+}
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.green { background: var(--green); border-color: var(--green); color: #fff; }
+.btn.ghost { background: transparent; }
+.btn.small { min-height: 38px; padding: 6px 12px; font-size: .95rem; border-radius: 10px; }
+.btn.block { width: 100%; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+.badge {
+  display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .85rem; font-weight: 700;
+  background: var(--gray-soft); color: var(--ink-soft); white-space: nowrap;
+}
+.badge.공개 { background: var(--green-soft); color: var(--green); }
+.badge.검토중 { background: var(--blue-soft); color: var(--blue); }
+.badge.숨김 { background: var(--accent-soft); color: var(--accent); }
+
+.msg { padding: 12px 14px; border-radius: 10px; margin-top: 12px; font-size: .98rem; }
+.msg.error { background: var(--accent-soft); color: #8a3523; }
+.msg.ok { background: var(--green-soft); color: #2f5a39; }
+.msg.info { background: var(--blue-soft); color: #2c4d68; }
+.hidden { display: none !important; }
+
+.spinner {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 3px solid var(--line); border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px);
+  background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 999px;
+  opacity: 0; pointer-events: none; transition: all .25s; z-index: 100; font-size: .98rem;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(30, 22, 14, .55); z-index: 50;
+  display: grid; place-items: center; padding: 20px;
+}
+.modal {
+  background: #fff; border-radius: var(--radius); padding: 20px; max-width: 720px; width: 100%;
+  max-height: 90vh; overflow: auto; box-shadow: var(--shadow);
+}
+.modal img { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; border-radius: 8px; }
+.modal audio { width: 100%; }
+
+.maker { text-align: center; color: var(--ink-soft); font-size: .85rem; margin-top: 30px; }

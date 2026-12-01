@@ -1,0 +1,402 @@
+// 시집 뷰어 (학부모·학생 공용, 로그인 없이 공유 코드로 열람)
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const book = $('book'), audio = $('audio');
+  const playBtn = $('playBtn'), seek = $('seek'), pTime = $('pTime'), pName = $('pName');
+  const prevBtn = $('prevBtn'), nextBtn = $('nextBtn'), pageNum = $('pageNum');
+  const autoPlay = $('autoPlay'), autoNext = $('autoNext');
+
+  const params = new URLSearchParams(location.search);
+  const code = (params.get('book') || '').trim();
+
+  let info = null;          // { title, className, pages: [...] }
+  let pages = [];           // [{type:'cover'} | {type:'poem', no, name, title, hasAudio} | {type:'end'}]
+  let idx = 0;
+  let curEl = null;
+  let animating = false;
+  let unlocked = false;     // 사용자가 한 번 눌러 소리 재생이 허용됐는지
+  let seeking = false;
+  let gen = 0;              // 장이 바뀔 때마다 증가 (늦게 도착한 응답 무시용)
+  let advanceTimer = null;
+  let toldTap = false;
+
+  const imgCache = new Map();   // no -> Promise<url>
+  const audCache = new Map();
+
+  /* ───── 시작 ───── */
+  restoreToggles();
+  if (!code) {
+    showMessageCover('시집 링크가 올바르지 않아요', '선생님께 받은 링크로 다시 열어 주세요.', true);
+  } else {
+    showLoadingCover();
+    API.call('bookInfo', { code })
+      .then((data) => {
+        info = data;
+        const title = info.title || '우리 반 시집';
+        document.title = title;
+        $('tbTitle').textContent = title;
+        pages = [{ type: 'cover' }]
+          .concat(info.pages.map((p) => ({ type: 'poem', ...p })))
+          .concat(info.pages.length ? [{ type: 'end' }] : []);
+        buildToc();
+        const m = location.hash.match(/^#p(\d+)$/);
+        const start = m ? Math.min(Number(m[1]), pages.length - 1) : 0;
+        goTo(start, 0);
+      })
+      .catch((e) => showMessageCover('시집을 열 수 없어요', e.message, false));
+  }
+
+  /* ───── 장 만들기 ───── */
+  function el(tag, cls, html) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const maker = () => `<div class="maker">만든이 ${esc(APP_CONFIG.MAKER)} · ${esc(APP_CONFIG.VERSION)}</div>`;
+
+  function placeSingle(pageEl) {
+    book.innerHTML = '';
+    book.appendChild(pageEl);
+    curEl = pageEl;
+  }
+
+  function showLoadingCover() {
+    placeSingle(el('div', 'page cover', `<div class="loading"><div class="spinner"></div>시집을 펼치는 중…</div>`));
+    setNav(false, false);
+  }
+
+  function showMessageCover(title, msg, withLinks) {
+    const links = withLinks
+      ? `<div class="row" style="justify-content:center;margin-top:26px">
+           <a class="btn small" href="student.html">학생: 시 올리기</a>
+           <a class="btn small ghost" href="teacher.html">선생님</a></div>` : '';
+    placeSingle(el('div', 'page cover', `<div class="deco">· · ·</div><h1 style="font-size:1.8rem">${esc(title)}</h1>
+      <p class="cls" style="font-size:1rem">${esc(msg)}</p>${links}${maker()}`));
+    setNav(false, false);
+    pageNum.textContent = '';
+  }
+
+  function makePage(i) {
+    const p = pages[i];
+    if (p.type === 'cover') {
+      const n = info.pages.length;
+      const e = el('div', 'page cover', `
+        <div class="deco">❦</div>
+        <h1>${esc(info.title || '우리 반 시집')}</h1>
+        <div class="cls">${esc(info.className)}</div>
+        <div class="count">${n ? n + '편의 시와 낭독' : '아직 공개된 시가 없어요'}</div>
+        ${n ? `<button class="btn primary" data-open>시집 펼치기</button>
+               <div class="note">🔊 소리를 켜고 아이들의 목소리를 들어 보세요</div>` : ''}
+        ${maker()}`);
+      const b = e.querySelector('[data-open]');
+      if (b) b.addEventListener('click', () => { unlockAudio(); goTo(1, 1); });
+      return e;
+    }
+    if (p.type === 'end') {
+      const e = el('div', 'page cover', `
+        <div class="deco">❦</div>
+        <h1 style="font-size:clamp(1.6rem,4.5vw,2.4rem)">끝까지 함께해 주셔서<br>고맙습니다</h1>
+        <div class="cls">${esc(info.className)} 친구들</div>
+        <button class="btn" data-first>처음부터 다시 보기</button>
+        ${maker()}`);
+      e.querySelector('[data-first]').addEventListener('click', () => goTo(1, -1));
+      return e;
+    }
+    // 시화 장
+    const e = el('div', 'page', `
+      <div class="art"><div class="loading"><div class="spinner"></div>시화를 불러오는 중…</div></div>
+      <div class="caption"><span class="ct">${esc(p.title || '제목 없음')}</span><span class="cn">${esc(p.name)}</span></div>`);
+    const art = e.querySelector('.art');
+    getImage(p.no).then((url) => {
+      const img = new Image();
+      img.alt = `${p.name} 학생의 시 「${p.title}」`;
+      img.onload = () => img.classList.add('ready');
+      img.src = url;
+      art.innerHTML = '';
+      art.appendChild(img);
+    }).catch((err) => {
+      art.innerHTML = `<div class="page-error">시화를 불러오지 못했어요.<br><small>${esc(err.message)}</small><br>
+        <button class="btn small" style="margin-top:10px">다시 시도</button></div>`;
+      art.querySelector('button').addEventListener('click', () => { imgCache.delete(p.no); goTo(i, 0, true); });
+    });
+    return e;
+  }
+
+  /* ───── 장 넘기기 ───── */
+  function goTo(i, dir, force) {
+    if (!pages.length || i < 0 || i >= pages.length) return;
+    if (animating) return;
+    if (i === idx && curEl && !force && dir !== 0) return;
+    const next = makePage(i);
+    const old = curEl;
+    idx = i;
+    gen++;
+    clearTimeout(advanceTimer);
+
+    if (!old || dir === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      placeSingle(next);
+    } else {
+      animating = true;
+      if (dir > 0) {
+        next.classList.add('under');
+        old.classList.add('over', 'flip-out');
+        book.insertBefore(next, old);
+      } else {
+        old.classList.add('under');
+        next.classList.add('over', 'flip-in');
+        book.appendChild(next);
+      }
+      curEl = next;
+      setTimeout(() => {
+        if (old.parentNode) old.remove();
+        next.classList.remove('under', 'over', 'flip-in');
+        animating = false;
+      }, 620);
+    }
+    onShown();
+  }
+
+  function onShown() {
+    const total = pages.length;
+    const poems = info.pages.length;
+    const p = pages[idx];
+    pageNum.textContent = p.type === 'poem' ? `${idx} / ${poems}` : '';
+    setNav(idx > 0, idx < total - 1);
+    try { history.replaceState(null, '', `?book=${encodeURIComponent(code)}#p${idx}`); } catch (e) { /* 무시 */ }
+    document.querySelectorAll('.toc-list li').forEach((li) => li.classList.toggle('cur', Number(li.dataset.i) === idx));
+    setupAudio();
+    preload();
+  }
+
+  function setNav(canPrev, canNext) {
+    prevBtn.disabled = !canPrev;
+    nextBtn.disabled = !canNext;
+  }
+
+  const next = () => goTo(idx + 1, 1);
+  const prev = () => goTo(idx - 1, -1);
+  prevBtn.addEventListener('click', prev);
+  nextBtn.addEventListener('click', () => { unlockAudio(); next(); });
+
+  // 스와이프
+  let sx = 0, sy = 0, down = false;
+  const stage = $('stage');
+  stage.addEventListener('pointerdown', (e) => { down = true; sx = e.clientX; sy = e.clientY; });
+  stage.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    down = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      unlockAudio();
+      dx < 0 ? next() : prev();
+    }
+  });
+  stage.addEventListener('pointercancel', () => { down = false; });
+
+  // 키보드
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' && e.target.type === 'range') return;
+    if (e.key === 'ArrowRight') { unlockAudio(); next(); }
+    else if (e.key === 'ArrowLeft') prev();
+    else if (e.key === ' ' && !playBtn.disabled) { e.preventDefault(); togglePlay(); }
+  });
+
+  /* ───── 파일 불러오기 + 미리 불러오기 ───── */
+  function getImage(no) {
+    if (!imgCache.has(no)) {
+      const pr = API.call('bookFile', { code, no, kind: 'image' }).then(API.fileToUrl);
+      pr.catch(() => imgCache.delete(no));
+      imgCache.set(no, pr);
+    }
+    return imgCache.get(no);
+  }
+  function getAudio(no) {
+    if (!audCache.has(no)) {
+      const pr = API.call('bookFile', { code, no, kind: 'audio' }).then(API.fileToUrl);
+      pr.catch(() => audCache.delete(no));
+      audCache.set(no, pr);
+    }
+    return audCache.get(no);
+  }
+
+  // 지금 장을 먼저, 그다음 앞뒤 장을 차례로 불러 둠 (서버에 한꺼번에 몰리지 않게 순서대로)
+  async function preload() {
+    const my = gen;
+    const order = [idx + 1, idx + 2, idx - 1];
+    const cur = pages[idx];
+    try {
+      if (cur && cur.type === 'poem') {
+        await getImage(cur.no).catch(() => {});
+        if (cur.hasAudio) await getAudio(cur.no).catch(() => {});
+      }
+      for (const j of order) {
+        if (my !== gen) return;
+        const p = pages[j];
+        if (!p || p.type !== 'poem') continue;
+        await getImage(p.no).catch(() => {});
+        if (my !== gen) return;
+        if (p.hasAudio && j === idx + 1) await getAudio(p.no).catch(() => {});
+      }
+    } catch (e) { /* 미리 불러오기 실패는 무시 */ }
+  }
+
+  /* ───── 오디오 ───── */
+  function silentWavUrl() {
+    const rate = 8000, n = 800, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+
+  function unlockAudio() {
+    if (unlocked) return;
+    unlocked = true;
+    try {
+      const silent = silentWavUrl();
+      audio.src = silent;
+      const pr = audio.play();
+      // 무음 재생이 끝나기 전에 진짜 낭독이 들어왔으면 그대로 둠
+      if (pr && pr.then) pr.then(() => { if (audio.src === silent) audio.pause(); }).catch(() => {});
+    } catch (e) { /* 무시 */ }
+  }
+
+  function resetPlayer(label, enabled) {
+    audio.pause();
+    audio.removeAttribute('src');
+    try { audio.load(); } catch (e) { /* 무시 */ }
+    pName.textContent = label;
+    playBtn.disabled = !enabled;
+    playBtn.classList.remove('playing');
+    seek.disabled = true; seek.value = 0;
+    pTime.textContent = '0:00';
+  }
+
+  function setupAudio() {
+    const p = pages[idx];
+    const my = gen;
+    if (p.type !== 'poem') {
+      resetPlayer(p.type === 'cover' ? '시집을 펼쳐 주세요' : '모든 낭독이 끝났어요', false);
+      return;
+    }
+    const label = `${p.name} · ${p.title || '제목 없음'}`;
+    if (!p.hasAudio) {
+      resetPlayer(label + ' (낭독 없음)', false);
+      if (autoNext.checked) advanceTimer = setTimeout(() => { if (my === gen) next(); }, 7000);
+      return;
+    }
+    resetPlayer(label, false);
+    pTime.textContent = '불러오는 중…';
+    getAudio(p.no).then((url) => {
+      if (my !== gen) return;
+      audio.src = url;
+      playBtn.disabled = false;
+      seek.disabled = false;
+      pTime.textContent = '0:00';
+      if (autoPlay.checked && unlocked) tryPlay();
+    }).catch(() => {
+      if (my !== gen) return;
+      pTime.textContent = '불러오기 실패';
+    });
+  }
+
+  function tryPlay() {
+    const pr = audio.play();
+    if (pr && pr.catch) {
+      pr.catch(() => {
+        if (!toldTap) { toast('▶ 버튼을 눌러 낭독을 들어 보세요'); toldTap = true; }
+      });
+    }
+  }
+
+  function togglePlay() {
+    unlocked = true;
+    if (audio.paused) tryPlay(); else audio.pause();
+  }
+  playBtn.addEventListener('click', togglePlay);
+
+  audio.addEventListener('play', () => playBtn.classList.add('playing'));
+  audio.addEventListener('pause', () => playBtn.classList.remove('playing'));
+  audio.addEventListener('timeupdate', () => {
+    if (!audio.src || pages[idx]?.type !== 'poem') return;
+    const d = audio.duration;
+    if (!seeking && isFinite(d) && d > 0) seek.value = Math.round((audio.currentTime / d) * 1000);
+    pTime.textContent = `${Media.fmtTime(audio.currentTime)} / ${Media.fmtTime(d)}`;
+  });
+  audio.addEventListener('ended', () => {
+    playBtn.classList.remove('playing');
+    if (autoNext.checked && idx < pages.length - 1) {
+      const my = gen;
+      advanceTimer = setTimeout(() => { if (my === gen) next(); }, 1500);
+    }
+  });
+  seek.addEventListener('input', () => {
+    seeking = true;
+    const d = audio.duration;
+    if (isFinite(d)) pTime.textContent = `${Media.fmtTime((seek.value / 1000) * d)} / ${Media.fmtTime(d)}`;
+  });
+  seek.addEventListener('change', () => {
+    const d = audio.duration;
+    if (isFinite(d)) audio.currentTime = (seek.value / 1000) * d;
+    seeking = false;
+  });
+
+  // 토글 기억
+  function restoreToggles() {
+    try {
+      const s = JSON.parse(localStorage.getItem('poetry-toggles') || '{}');
+      if (typeof s.autoPlay === 'boolean') autoPlay.checked = s.autoPlay;
+      if (typeof s.autoNext === 'boolean') autoNext.checked = s.autoNext;
+    } catch (e) { /* 무시 */ }
+  }
+  function saveToggles() {
+    try { localStorage.setItem('poetry-toggles', JSON.stringify({ autoPlay: autoPlay.checked, autoNext: autoNext.checked })); } catch (e) { /* 무시 */ }
+  }
+  autoPlay.addEventListener('change', () => {
+    saveToggles();
+    if (autoPlay.checked && audio.src && audio.paused && pages[idx]?.type === 'poem') { unlocked = true; tryPlay(); }
+  });
+  autoNext.addEventListener('change', () => {
+    saveToggles();
+    clearTimeout(advanceTimer);
+    const p = pages[idx];
+    if (autoNext.checked && p && p.type === 'poem' && !p.hasAudio) {
+      const my = gen;
+      advanceTimer = setTimeout(() => { if (my === gen) next(); }, 7000);
+    }
+  });
+
+  /* ───── 목차 ───── */
+  function buildToc() {
+    const list = $('tocList');
+    list.innerHTML = '';
+    pages.forEach((p, i) => {
+      if (p.type !== 'poem') return;
+      const li = el('li', '', `<button><span class="tn">${i}</span><span class="tt">${esc(p.title || '제목 없음')}</span>
+        <span class="tw">${esc(p.name)}</span>${p.hasAudio ? '<span class="ta">🔊</span>' : ''}</button>`);
+      li.dataset.i = i;
+      li.querySelector('button').addEventListener('click', () => {
+        closeToc();
+        unlockAudio();
+        goTo(i, i >= idx ? 1 : -1);
+      });
+      list.appendChild(li);
+    });
+  }
+  function closeToc() { $('tocBg').classList.add('hidden'); }
+  $('tocBtn').addEventListener('click', () => { if (pages.length > 1) $('tocBg').classList.remove('hidden'); });
+  $('tocClose').addEventListener('click', closeToc);
+  $('tocBg').addEventListener('click', (e) => { if (e.target.id === 'tocBg') closeToc(); });
+
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._h);
+    t._h = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+})();

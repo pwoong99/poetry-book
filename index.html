@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbf6ec">
+<title>우리 반 시집</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/common.css">
+<link rel="stylesheet" href="css/viewer.css">
+</head>
+<body class="viewer">
+<div id="app">
+  <header class="topbar">
+    <div class="tb-title" id="tbTitle">우리 반 시집</div>
+    <div class="tb-right">
+      <span class="pagenum" id="pageNum"></span>
+      <button class="tb-btn" id="tocBtn" aria-label="목차">목차</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <button class="nav prev" id="prevBtn" aria-label="이전 장">‹</button>
+    <div class="book" id="book"></div>
+    <button class="nav next" id="nextBtn" aria-label="다음 장">›</button>
+  </main>
+
+  <footer class="player" id="player">
+    <button class="play" id="playBtn" aria-label="재생" disabled>
+      <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+    </button>
+    <div class="pinfo">
+      <div class="pname" id="pName">시집을 펼쳐 주세요</div>
+      <div class="pbar">
+        <input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="재생 위치">
+        <span class="ptime" id="pTime">0:00</span>
+      </div>
+    </div>
+    <div class="ptoggles">
+      <label class="tg"><input type="checkbox" id="autoPlay" checked><span>자동 재생</span></label>
+      <label class="tg"><input type="checkbox" id="autoNext"><span>자동 넘김</span></label>
+    </div>
+  </footer>
+
+  <div class="toc-bg hidden" id="tocBg">
+    <div class="toc">
+      <div class="toc-head"><b>목차</b><button class="tb-btn" id="tocClose">닫기</button></div>
+      <ol class="toc-list" id="tocList"></ol>
+    </div>
+  </div>
+
+  <audio id="audio" preload="auto" playsinline></audio>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/media.js"></script>
+<script src="js/viewer.js"></script>
+</body>
+</html>

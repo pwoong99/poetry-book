@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 시 올리기 · 우리 반 시집</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/common.css">
+<style>
+  .login-card { max-width: 460px; margin: 8vh auto 0; }
+  .login-card h1 { font-family: var(--font-poem); text-align: center; margin: 0 0 6px; font-size: 1.9rem; }
+  .login-card .sub { text-align: center; color: var(--ink-soft); margin-bottom: 22px; }
+  .drop {
+    border: 2px dashed var(--line); border-radius: 12px; padding: 22px; text-align: center;
+    background: var(--paper); cursor: pointer;
+  }
+  .drop:hover { border-color: var(--accent); }
+  .drop .big { font-size: 2rem; }
+  .art-preview { margin-top: 14px; text-align: center; }
+  .art-preview img { max-width: 100%; max-height: 420px; border-radius: 8px; box-shadow: var(--shadow); }
+  .rec-box { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .rec-btn { min-width: 170px; }
+  .rec-btn.recording { background: #c0392b; border-color: #c0392b; color: #fff; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(192,57,43,.18); } }
+  .rec-time { font-size: 1.4rem; font-variant-numeric: tabular-nums; font-weight: 700; min-width: 80px; }
+  .or { color: var(--ink-soft); margin: 14px 0 10px; font-size: .95rem; }
+  .audio-preview { margin-top: 14px; }
+  .audio-preview audio { width: 100%; }
+  .who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .who b { font-size: 1.15rem; }
+  .save-bar { position: sticky; bottom: 12px; z-index: 5; }
+  .save-bar .card { padding: 14px 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .save-bar .grow { flex: 1; min-width: 200px; color: var(--ink-soft); font-size: .95rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 로그인 -->
+  <section id="loginView" class="hidden">
+    <div class="card login-card">
+      <h1>내 시 올리기</h1>
+      <div class="sub">우리 반 시집에 내 시화와 낭독을 실어요</div>
+      <form id="loginForm" autocomplete="off">
+        <label class="field"><span>아이디</span><input type="text" id="lid" autocapitalize="off" required></label>
+        <label class="field"><span>비밀번호</span><input type="password" id="lpw" required></label>
+        <button class="btn primary block" id="loginBtn" type="submit">들어가기</button>
+        <div id="loginMsg"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- 작업 화면 -->
+  <section id="mainView" class="hidden">
+    <div class="app-head">
+      <div>
+        <h1>내 시 올리기</h1>
+        <div class="who" style="margin-top:6px"><b id="whoName"></b><span class="badge" id="whoStatus"></span></div>
+      </div>
+      <button class="btn small ghost" id="logoutBtn">나가기</button>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">1</span>시 제목</h2>
+      <input type="text" id="title" maxlength="60" placeholder="예) 바다가 들려준 이야기">
+    </div>
+
+    <div class="card">
+      <h2><span class="step">2</span>시화 올리기</h2>
+      <label class="drop" for="artFile">
+        <div class="big">🖼️</div>
+        <div><b>사진 또는 PDF 고르기</b></div>
+        <div class="hint">시화를 찍은 사진이나 PDF 파일을 올려요. PDF는 첫 쪽만 실려요.</div>
+      </label>
+      <input class="sr" type="file" id="artFile" accept="image/*,application/pdf">
+      <div id="artMsg"></div>
+      <div class="art-preview" id="artPreview"></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">3</span>낭독 녹음하기</h2>
+      <div class="rec-box" id="recBox">
+        <button class="btn primary rec-btn" id="recBtn">🎙️ 녹음 시작</button>
+        <span class="rec-time" id="recTime">0:00</span>
+        <span class="hint" style="margin:0">최대 3분</span>
+      </div>
+      <div class="or">또는 이미 녹음한 파일 올리기</div>
+      <label class="btn small" for="audioFile">🎵 음성 파일 고르기</label>
+      <input class="sr" type="file" id="audioFile" accept="audio/*">
+      <div id="audioMsg"></div>
+      <div class="audio-preview" id="audioPreview"></div>
+    </div>
+
+    <div class="save-bar">
+      <div class="card">
+        <div class="grow" id="saveInfo">바꾼 내용이 없어요</div>
+        <button class="btn green" id="saveBtn" disabled>제출하기</button>
+      </div>
+    </div>
+    <div id="saveMsg"></div>
+
+    <p class="hint" style="text-align:center;margin-top:16px">제출하면 선생님이 확인한 뒤 시집에 실려요. 다시 고쳐 제출해도 돼요.</p>
+  </section>
+
+  <div id="bootMsg" class="hidden" style="text-align:center;margin-top:20vh"><div class="spinner" style="margin:0 auto"></div></div>
+  <div class="maker" id="maker"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/media.js"></script>
+<script src="js/student.js"></script>
+</body>
+</html>
