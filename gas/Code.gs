@@ -215,8 +215,25 @@ const ACTIONS = {
     const s = readSettings_();
     return {
       settings: { title: s[KEY.TITLE] || '', className: s[KEY.CLASS] || '', code: s[KEY.CODE] || '' },
-      students: readStudents_().sort(byOrder_).map(publicStudent_)
+      students: readStudents_().sort(byOrder_).map(function (st) {
+        const o = publicStudent_(st);
+        o.pw = st.pw || defaultPw_(st.no); // 교사 화면에서만 보내는 비밀번호
+        o.pwDefault = defaultPw_(st.no);
+        return o;
+      })
     };
+  },
+
+  teacherSetPassword: function (req) {
+    checkTeacher_(req.token);
+    const st = findByNo_(req.no);
+    if (!st) throw new Error('학생을 찾을 수 없어요.');
+    const pw = String(req.pw || '').trim();
+    if (!/^[0-9A-Za-z]{1,20}$/.test(pw)) throw new Error('비밀번호는 숫자·영문 1~20자로 정해 주세요.');
+    // 0으로 시작하는 비밀번호도 그대로 남도록 일반 텍스트 서식으로 저장
+    studentSheet_().getRange(st.row, COL.PW + 1).setNumberFormat('@').setValue(pw);
+    SpreadsheetApp.flush();
+    return { pw: pw };
   },
 
   teacherFile: function (req) {

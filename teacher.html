@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/common.css?v=1.04">
+<link rel="stylesheet" href="css/common.css?v=1.05">
 <style>
   .wrap { max-width: 1040px; }
   .login-card { max-width: 420px; margin: 10vh auto 0; }
@@ -27,6 +27,9 @@
   td select { padding: 6px 8px; font-size: .95rem; width: auto; }
   td .title { font-family: var(--font-poem); font-weight: 700; }
   td .muted { color: var(--ink-soft); font-size: .88rem; }
+  td.pwc { white-space: nowrap; }
+  .pwv { font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-right: 6px; display: inline-block; min-width: 46px; }
+  .pw-edit input { font-size: 1.3rem; letter-spacing: 2px; }
   tr.none td { color: #a99e8e; }
   .table-wrap { overflow-x: auto; }
   .order-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
@@ -86,10 +89,12 @@
       <div class="row" style="margin-bottom:12px">
         <button class="btn small green" id="publishAllBtn">확인 중인 작품 모두 공개</button>
         <button class="btn small" id="resetOrderBtn">번호순으로 정렬</button>
+        <label class="row" style="gap:6px;margin-left:auto;cursor:pointer">
+          <input type="checkbox" id="showPw" style="width:18px;height:18px;accent-color:var(--accent)"> 비밀번호 보기</label>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>순서</th><th>번호</th><th>이름</th><th>시 제목</th><th>시화</th><th>낭독</th><th>상태</th><th class="hide-sm">제출 시각</th></tr></thead>
+          <thead><tr><th>순서</th><th>번호</th><th>이름</th><th>비밀번호</th><th>시 제목</th><th>시화</th><th>낭독</th><th>상태</th><th class="hide-sm">제출 시각</th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
@@ -99,7 +104,7 @@
         <button class="btn small ghost" id="cancelOrderBtn">되돌리기</button>
       </div>
       <p class="hint">학생이 다시 제출하면 '확인 중'으로 돌아가요. 확인한 뒤 다시 '공개'로 바꿔 주세요.<br>
-        학생 명단(번호·이름·비밀번호)은 스프레드시트 '학생' 시트에서 추가·수정해요.</p>
+        학생 추가·삭제는 스프레드시트 '학생' 시트에서, 비밀번호는 이 표의 '변경'에서 바꿀 수 있어요.</p>
     </div>
   </section>
 
@@ -115,8 +120,8 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/config.js?v=1.04"></script>
-<script src="js/api.js?v=1.04"></script>
-<script src="js/teacher.js?v=1.04"></script>
+<script src="js/config.js?v=1.05"></script>
+<script src="js/api.js?v=1.05"></script>
+<script src="js/teacher.js?v=1.05"></script>
 </body>
 </html>

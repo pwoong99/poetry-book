@@ -115,6 +115,7 @@
             <button class="arrow" data-down ${i === list.length - 1 ? 'disabled' : ''} aria-label="아래로">▼</button></td>
         <td>${esc(s.no)}</td>
         <td>${esc(s.name)}</td>
+        <td class="pwc"><span class="pwv">${$('showPw').checked ? esc(s.pw) : '••••'}</span><button class="btn small" data-pw>변경</button></td>
         <td><span class="title">${esc(s.title) || '<span class="muted">-</span>'}</span></td>
         <td>${s.hasImage ? '<button class="btn small" data-img>보기</button>' : '<span class="muted">없음</span>'}</td>
         <td>${s.hasAudio ? '<button class="btn small" data-aud>듣기</button>' : '<span class="muted">없음</span>'}</td>
@@ -126,6 +127,7 @@
         <td class="hide-sm"><span class="muted">${esc(s.updated)}</span></td>`;
       tr.querySelector('[data-up]').addEventListener('click', () => move(i, -1));
       tr.querySelector('[data-down]').addEventListener('click', () => move(i, 1));
+      tr.querySelector('[data-pw]').addEventListener('click', () => editPw(s));
       tr.querySelector('[data-img]')?.addEventListener('click', () => preview(s, 'image'));
       tr.querySelector('[data-aud]')?.addEventListener('click', () => preview(s, 'audio'));
       tr.querySelector('[data-status]')?.addEventListener('change', (e) => setStatus([s.no], e.target.value, e.target));
@@ -177,6 +179,47 @@
       toast('순서를 저장했어요');
     } catch (e) { fail(e); }
   });
+
+  /* ───── 비밀번호 ───── */
+  $('showPw').addEventListener('change', renderTable);
+
+  function editPw(s) {
+    $('modalTitle').textContent = `${s.no}번 ${s.name} 비밀번호`;
+    $('modalBody').innerHTML = `
+      <div class="pw-edit">
+        <label class="field"><span>새 비밀번호 (숫자·영문 1~20자)</span>
+          <input type="text" id="pwInput" inputmode="numeric" maxlength="20" autocomplete="off" value="${esc(s.pw)}"></label>
+        <div class="row">
+          <button class="btn primary" id="pwSave">저장</button>
+          <button class="btn" id="pwDefault">규칙대로 (${esc(s.pwDefault)})</button>
+        </div>
+        <div id="pwMsg"></div>
+      </div>`;
+    $('modalBg').classList.remove('hidden');
+    const input = $('pwInput');
+    input.focus(); input.select();
+    const save = async (pw) => {
+      pw = String(pw).trim();
+      if (!/^[0-9A-Za-z]{1,20}$/.test(pw)) {
+        $('pwMsg').innerHTML = '<div class="msg error">숫자·영문 1~20자로 정해 주세요.</div>';
+        return;
+      }
+      $('pwSave').disabled = true; $('pwDefault').disabled = true;
+      try {
+        const r = await API.call('teacherSetPassword', { token, no: s.no, pw });
+        s.pw = r.pw;
+        closeModal();
+        renderTable();
+        toast(`${s.name} 비밀번호를 ${r.pw}(으)로 바꿨어요`);
+      } catch (e) {
+        $('pwMsg').innerHTML = `<div class="msg error">${esc(e.message)}</div>`;
+        $('pwSave').disabled = false; $('pwDefault').disabled = false;
+      }
+    };
+    $('pwSave').addEventListener('click', () => save(input.value));
+    $('pwDefault').addEventListener('click', () => save(s.pwDefault));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(input.value); });
+  }
 
   /* ───── 미리보기 ───── */
   async function preview(s, kind) {
