@@ -120,7 +120,7 @@ const ACTIONS = {
       .filter(isVisible_)
       .sort(byOrder_)
       .map(function (st) {
-        return { no: st.no, name: st.name, title: st.title, hasAudio: !!st.audio };
+        return { no: st.no, name: st.name, title: st.title, hasImage: !!st.img, hasAudio: !!st.audio };
       });
     return { title: s[KEY.TITLE] || '', className: s[KEY.CLASS] || '', pages: pages };
   },
@@ -233,7 +233,7 @@ const ACTIONS = {
     if (allowed.indexOf(req.status) < 0) throw new Error('상태 값이 올바르지 않아요.');
     const sh = studentSheet_();
     readStudents_().forEach(function (st) {
-      if (list.map(String).indexOf(String(st.no)) >= 0 && st.img) {
+      if (list.map(String).indexOf(String(st.no)) >= 0 && hasWork_(st)) {
         sh.getRange(st.row, COL.STATUS + 1).setValue(req.status);
       }
     });
@@ -308,8 +308,13 @@ function findByNo_(no) {
   return readStudents_().filter(function (x) { return String(x.no) === String(no); })[0];
 }
 
+// 제목·시화·낭독 중 하나라도 있으면 작품으로 봄
+function hasWork_(st) {
+  return !!(st.img || st.audio || st.title);
+}
+
 function isVisible_(st) {
-  return st.status === STATUS.PUBLIC && !!st.img;
+  return st.status === STATUS.PUBLIC && hasWork_(st);
 }
 
 function byOrder_(a, b) {
@@ -325,7 +330,7 @@ function publicStudent_(st) {
     title: st.title,
     hasImage: !!st.img,
     hasAudio: !!st.audio,
-    status: st.img || st.audio ? (st.status === STATUS.NONE ? STATUS.REVIEW : st.status) : STATUS.NONE,
+    status: hasWork_(st) ? (st.status === STATUS.NONE ? STATUS.REVIEW : st.status) : STATUS.NONE,
     updated: st.updated
   };
 }

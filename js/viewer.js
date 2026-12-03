@@ -135,13 +135,26 @@
       return e;
     }
     // 시화 장
+    const caption = p.title
+      ? `<span class="ct">${esc(p.title)}</span><span class="cn">${esc(p.name)}</span>`
+      : `<span class="ct">${esc(p.name)}</span>`;
+    if (p.hasImage === false) {
+      // 시화 없이 제목·낭독만 낸 작품: 종이 장에 제목과 이름
+      return el('div', 'page', `
+        <div class="art"><div class="no-art">
+          <div class="na-deco">❦</div>
+          <div class="na-title">${esc(p.title || '')}</div>
+          <div class="na-name">${esc(p.name)}</div>
+          ${p.hasAudio ? '<div class="na-hint">🔊 낭독을 들어 보세요</div>' : ''}
+        </div></div>`);
+    }
     const e = el('div', 'page', `
       <div class="art"><div class="loading"><div class="spinner"></div>시화를 불러오는 중…</div></div>
-      <div class="caption"><span class="ct">${esc(p.title || '제목 없음')}</span><span class="cn">${esc(p.name)}</span></div>`);
+      <div class="caption">${caption}</div>`);
     const art = e.querySelector('.art');
     getImage(p.no).then((url) => {
       const img = new Image();
-      img.alt = `${p.name} 학생의 시 「${p.title}」`;
+      img.alt = `${p.name} 학생의 시${p.title ? ` 「${p.title}」` : ''}`;
       img.onload = () => img.classList.add('ready');
       img.src = url;
       art.innerHTML = '';
@@ -258,14 +271,14 @@
     const cur = pages[idx];
     try {
       if (cur && cur.type === 'poem') {
-        await getImage(cur.no).catch(() => {});
+        if (cur.hasImage !== false) await getImage(cur.no).catch(() => {});
         if (cur.hasAudio) await getAudio(cur.no).catch(() => {});
       }
       for (const j of order) {
         if (my !== gen) return;
         const p = pages[j];
         if (!p || p.type !== 'poem') continue;
-        await getImage(p.no).catch(() => {});
+        if (p.hasImage !== false) await getImage(p.no).catch(() => {});
         if (my !== gen) return;
         if (p.hasAudio && j === idx + 1) await getAudio(p.no).catch(() => {});
       }
@@ -313,7 +326,7 @@
       resetPlayer(p.type === 'cover' ? '시집을 펼쳐 주세요' : '모든 낭독이 끝났어요', false);
       return;
     }
-    const label = `${p.name} · ${p.title || '제목 없음'}`;
+    const label = p.title ? `${p.name} · ${p.title}` : p.name;
     if (!p.hasAudio) {
       resetPlayer(label + ' (낭독 없음)', false);
       if (autoNext.checked) advanceTimer = setTimeout(() => { if (my === gen) next(); }, 7000);
@@ -406,7 +419,7 @@
     list.innerHTML = '';
     pages.forEach((p, i) => {
       if (p.type !== 'poem') return;
-      const li = el('li', '', `<button><span class="tn">${i}</span><span class="tt">${esc(p.title || '제목 없음')}</span>
+      const li = el('li', '', `<button><span class="tn">${i}</span><span class="tt">${esc(p.title || p.name)}</span>
         <span class="tw">${esc(p.name)}</span>${p.hasAudio ? '<span class="ta">🔊</span>' : ''}</button>`);
       li.dataset.i = i;
       li.querySelector('button').addEventListener('click', () => {

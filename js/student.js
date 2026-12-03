@@ -232,16 +232,19 @@
     if ($('title').value.trim() !== (me.title || '')) parts.push('제목');
     if (newArt) parts.push('시화');
     if (newAudio) parts.push('낭독');
-    const willHaveImage = me.hasImage || !!newArt;
+    const missing = [];
+    if (!$('title').value.trim()) missing.push('제목');
+    if (!(me.hasImage || newArt)) missing.push('시화');
+    if (!(me.hasAudio || newAudio)) missing.push('낭독');
+    const later = missing.length && missing.length < 3 ? ` · ${missing.join(', ')}은(는) 나중에 올려도 돼요` : '';
     $('saveInfo').textContent = parts.length
-      ? `바꾼 내용: ${parts.join(', ')}${willHaveImage ? '' : ' · 시화도 꼭 올려 주세요'}`
-      : (me.hasImage ? '바꾼 내용이 없어요' : '제목, 시화, 낭독을 준비해 주세요');
+      ? `바꾼 내용: ${parts.join(', ')}${later}`
+      : (me.status === '미제출' ? '제목, 시화, 낭독 중 준비된 것부터 올려도 돼요' : '바꾼 내용이 없어요');
     $('saveBtn').disabled = busy || !parts.length;
   }
 
   $('saveBtn').addEventListener('click', async () => {
     if (busy) return;
-    if (!$('title').value.trim()) { toast('시 제목을 써 주세요'); $('title').focus(); return; }
     busy = true;
     const btn = $('saveBtn');
     btn.disabled = true; btn.textContent = '올리는 중…';

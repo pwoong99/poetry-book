@@ -118,11 +118,11 @@
         <td><span class="title">${esc(s.title) || '<span class="muted">-</span>'}</span></td>
         <td>${s.hasImage ? '<button class="btn small" data-img>보기</button>' : '<span class="muted">없음</span>'}</td>
         <td>${s.hasAudio ? '<button class="btn small" data-aud>듣기</button>' : '<span class="muted">없음</span>'}</td>
-        <td>${s.hasImage
+        <td>${s.status !== '미제출'
           ? `<select data-status>
                ${['검토중', '공개', '숨김'].map((v) => `<option value="${v}" ${s.status === v ? 'selected' : ''}>${v === '검토중' ? '확인 중' : v}</option>`).join('')}
              </select>`
-          : `<span class="badge">${s.hasAudio ? '시화 없음' : '미제출'}</span>`}</td>
+          : '<span class="badge">미제출</span>'}</td>
         <td class="hide-sm"><span class="muted">${esc(s.updated)}</span></td>`;
       tr.querySelector('[data-up]').addEventListener('click', () => move(i, -1));
       tr.querySelector('[data-down]').addEventListener('click', () => move(i, 1));
@@ -138,14 +138,14 @@
     if (selectEl) selectEl.disabled = true;
     try {
       await API.call('teacherSetStatus', { token, nos, status });
-      nos.forEach((no) => { const s = byNo(no); if (s && s.hasImage) s.status = status; });
+      nos.forEach((no) => { const s = byNo(no); if (s && s.status !== '미제출') s.status = status; });
       renderTable();
       toast(status === '공개' ? '시집에 공개했어요' : status === '숨김' ? '숨겼어요' : '확인 중으로 바꿨어요');
     } catch (e) { fail(e); renderTable(); }
   }
 
   $('publishAllBtn').addEventListener('click', () => {
-    const nos = data.students.filter((s) => s.status === '검토중' && s.hasImage).map((s) => s.no);
+    const nos = data.students.filter((s) => s.status === '검토중').map((s) => s.no);
     if (!nos.length) { toast('확인 중인 작품이 없어요'); return; }
     if (!confirm(`확인 중인 작품 ${nos.length}개를 모두 공개할까요?`)) return;
     setStatus(nos, '공개');
