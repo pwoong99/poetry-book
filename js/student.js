@@ -204,13 +204,15 @@
       msg('audioMsg', '');
     } catch (err) {
       if (err.user) { msg('audioMsg', esc(err.message), 'error'); updateSaveBar(); return; }
-      // MP3로 못 바꾸면 원래 파일 그대로 (10MB 이하만)
-      if (blob.size > 10 * 1024 * 1024) {
-        msg('audioMsg', '이 음성 파일은 열 수 없어요. 다른 파일로 해 주세요.', 'error');
+      // MP3로 못 바꾸면, 브라우저가 재생할 수 있는 형식일 때만 원래 파일 그대로 올림
+      const mime = blob.type || '';
+      const playable = mime && document.createElement('audio').canPlayType(mime) !== '';
+      if (!playable || blob.size > 10 * 1024 * 1024) {
+        msg('audioMsg', '이 음성 파일은 시집에서 재생할 수 없는 형식이에요. ' +
+          '위의 <b>녹음 시작</b>으로 바로 녹음하거나, m4a·mp3 파일로 올려 주세요.', 'error');
         updateSaveBar();
         return;
       }
-      const mime = blob.type || 'audio/mpeg';
       newAudio = { blob, mime, ext: Media.extOf(mime) };
       msg('audioMsg', '');
     }
