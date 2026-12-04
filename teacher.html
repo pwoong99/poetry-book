@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>선생님 · 우리 반 시집</title>
+<title>선생님 · 우리 반 문집</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/common.css?v=1.06">
+<link rel="stylesheet" href="css/common.css?v=1.07">
 <style>
   .wrap { max-width: 1040px; }
   .login-card { max-width: 420px; margin: 10vh auto 0; }
@@ -53,7 +53,7 @@
 
   <section id="mainView" class="hidden">
     <div class="app-head">
-      <div><h1>우리 반 시집 관리</h1><div class="sub">학생 제출 확인 · 공개 · 순서 · 공유 링크</div></div>
+      <div><h1>우리 반 문집 관리</h1><div class="sub">학생 제출 확인 · 공개 · 순서 · 공유 링크</div></div>
       <div class="row">
         <a class="btn small ghost" href="index.html">처음 화면</a>
         <button class="btn small" id="refreshBtn">새로고침</button>
@@ -62,13 +62,13 @@
     </div>
 
     <div class="card">
-      <h2>시집 정보</h2>
+      <h2>문집 정보</h2>
       <div class="grid2">
-        <label class="field"><span>시집 제목</span><input type="text" id="sTitle" maxlength="60" placeholder="아직 정하지 않았으면 비워 두세요"></label>
+        <label class="field"><span>문집 제목</span><input type="text" id="sTitle" maxlength="60" placeholder="아직 정하지 않았으면 비워 두세요"></label>
         <label class="field"><span>학급 이름</span><input type="text" id="sClass" maxlength="30"></label>
       </div>
       <button class="btn primary small" id="saveSettingsBtn">저장</button>
-      <p class="hint">제목이 비어 있으면 표지에 '우리 반 시집'으로 보여요.</p>
+      <p class="hint">제목이 비어 있으면 표지에 '우리 반 문집'으로 보여요.</p>
     </div>
 
     <div class="card">
@@ -76,7 +76,7 @@
       <div class="share">
         <input type="text" id="shareUrl" readonly>
         <button class="btn small primary" id="copyBtn">복사</button>
-        <a class="btn small" id="openBtn" target="_blank" rel="noopener">시집 열기</a>
+        <a class="btn small" id="openBtn" target="_blank" rel="noopener">문집 열기</a>
       </div>
       <p class="hint">'공개'로 바꾼 작품만 이 링크에서 보여요. 링크가 원치 않는 곳에 퍼졌다면
         <button class="btn small ghost" id="newCodeBtn" style="min-height:30px;padding:2px 10px">새 링크 만들기</button>를 누르세요. 이전 링크는 바로 막혀요.</p>
@@ -94,7 +94,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>순서</th><th>번호</th><th>이름</th><th>비밀번호</th><th>시 제목</th><th>시화</th><th>낭독</th><th>상태</th><th class="hide-sm">제출 시각</th></tr></thead>
+          <thead><tr><th>순서</th><th>번호</th><th>이름</th><th>비밀번호</th><th>글 제목</th><th>작품</th><th>낭독</th><th>상태</th><th class="hide-sm">제출 시각</th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
@@ -120,8 +120,8 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/config.js?v=1.06"></script>
-<script src="js/api.js?v=1.06"></script>
-<script src="js/teacher.js?v=1.06"></script>
+<script src="js/config.js?v=1.07"></script>
+<script src="js/api.js?v=1.07"></script>
+<script src="js/teacher.js?v=1.07"></script>
 </body>
 </html>

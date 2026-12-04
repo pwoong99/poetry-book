@@ -1,4 +1,4 @@
-// 학생 화면: 로그인 → 제목·시화·낭독 → 제출
+// 학생 화면: 로그인 → 제목·작품·낭독 → 제출
 (() => {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -115,11 +115,11 @@
     updateSaveBar();
   }
 
-  // 제출 현황: 제목·시화·낭독 중 무엇이 들어갔는지
+  // 제출 현황: 제목·작품·낭독 중 무엇이 들어갔는지
   function renderProgress() {
     const items = [
       ['제목', 'secTitle', !!me.title, $('title').value.trim() !== (me.title || '')],
-      ['시화', 'secArt', me.hasImage, !!newArt],
+      ['작품', 'secArt', me.hasImage, !!newArt],
       ['낭독', 'secAudio', me.hasAudio && !removeAudio, !!newAudio || removeAudio],
     ];
     $('progress').innerHTML = items.map(([name, sec, done, changed]) => {
@@ -133,7 +133,7 @@
 
   function renderStatus() {
     const s = me.status || '미제출';
-    const label = { '미제출': '아직 제출 전', '검토중': '선생님 확인 중', '공개': '시집에 실렸어요', '숨김': '잠시 숨김' }[s] || s;
+    const label = { '미제출': '아직 제출 전', '검토중': '선생님 확인 중', '공개': '문집에 실렸어요', '숨김': '잠시 숨김' }[s] || s;
     const b = $('whoStatus');
     b.className = 'badge ' + s;
     b.textContent = label;
@@ -147,7 +147,7 @@
       if ((kind === 'image' && newArt) || (kind === 'audio' && newAudio)) return; // 그새 새 파일을 골랐으면 무시
       const url = API.fileToUrl(f);
       $(box).innerHTML = kind === 'image'
-        ? `<div class="hint" style="margin-bottom:8px">지금 올라가 있는 시화</div><img src="${url}" alt="내 시화">`
+        ? `<div class="hint" style="margin-bottom:8px">지금 올라가 있는 작품</div><img src="${url}" alt="내 작품">`
         : `<div class="hint" style="margin-bottom:6px">지금 올라가 있는 낭독 · 다시 녹음하거나 파일을 고르면 바뀌어요</div>
            <audio controls src="${url}"></audio>
            <div class="remove-row"><button class="btn small ghost" type="button" id="rmAudio">🗑 낭독 지우기</button></div>`;
@@ -163,20 +163,20 @@
     }
   }
 
-  // 시화 고르기
+  // 작품 고르기
   $('artFile').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    msg('artMsg', '시화를 준비하는 중…');
+    msg('artMsg', '작품을 준비하는 중…');
     try {
       const r = await Media.prepareArtwork(file);
       newArt = r.blob;
       const url = URL.createObjectURL(r.blob);
-      $('artPreview').innerHTML = `<div class="hint" style="margin-bottom:8px">새로 올릴 시화</div><img src="${url}" alt="새 시화">`;
-      msg('artMsg', r.pages > 1 ? `PDF가 ${r.pages}쪽이에요. 첫 쪽만 시집에 실려요.` : '', 'info');
+      $('artPreview').innerHTML = `<div class="hint" style="margin-bottom:8px">새로 올릴 작품</div><img src="${url}" alt="새 작품">`;
+      msg('artMsg', r.pages > 1 ? `PDF가 ${r.pages}쪽이에요. 첫 쪽만 문집에 실려요.` : '', 'info');
     } catch (err) {
-      msg('artMsg', esc(err.message || '시화를 열지 못했어요.'), 'error');
+      msg('artMsg', esc(err.message || '작품을 열지 못했어요.'), 'error');
     }
     updateSaveBar();
   });
@@ -235,7 +235,7 @@
       const mime = blob.type || '';
       const playable = mime && document.createElement('audio').canPlayType(mime) !== '';
       if (!playable || blob.size > 10 * 1024 * 1024) {
-        msg('audioMsg', '이 음성 파일은 시집에서 재생할 수 없는 형식이에요. ' +
+        msg('audioMsg', '이 음성 파일은 문집에서 재생할 수 없는 형식이에요. ' +
           '위의 <b>녹음 시작</b>으로 바로 녹음하거나, m4a·mp3 파일로 올려 주세요.', 'error');
         updateSaveBar();
         return;
@@ -258,17 +258,17 @@
   function updateSaveBar() {
     const parts = [];
     if ($('title').value.trim() !== (me.title || '')) parts.push('제목');
-    if (newArt) parts.push('시화');
+    if (newArt) parts.push('작품');
     if (newAudio) parts.push('낭독');
     if (removeAudio) parts.push('낭독 지우기');
     const missing = [];
     if (!$('title').value.trim()) missing.push('제목');
-    if (!(me.hasImage || newArt)) missing.push('시화');
+    if (!(me.hasImage || newArt)) missing.push('작품');
     if (!((me.hasAudio && !removeAudio) || newAudio)) missing.push('낭독');
     const later = missing.length && missing.length < 3 ? ` · ${missing.join(', ')}은(는) 나중에 올려도 돼요` : '';
     $('saveInfo').textContent = parts.length
       ? `바꾼 내용: ${parts.join(', ')}${later}`
-      : (me.status === '미제출' ? '제목, 시화, 낭독 중 준비된 것부터 올려도 돼요' : '바꾼 내용이 없어요');
+      : (me.status === '미제출' ? '제목, 작품, 낭독 중 준비된 것부터 올려도 돼요' : '바꾼 내용이 없어요');
     $('saveBtn').disabled = busy || !parts.length;
     renderProgress();
   }
@@ -291,7 +291,7 @@
       if (!me.hasAudio) $('audioPreview').innerHTML = '';
       else if (hadNewAudio) loadExisting('audio');
       const later = !me.hasAudio ? ' 낭독은 나중에 다시 들어와서 녹음해도 돼요.' : '';
-      msg('saveMsg', '제출했어요! 선생님이 확인하면 시집에 실려요. 🌱' + later, 'ok');
+      msg('saveMsg', '제출했어요! 선생님이 확인하면 문집에 실려요. 🌱' + later, 'ok');
       toast('제출 완료!');
     } catch (err) {
       msg('saveMsg', '제출하지 못했어요: ' + esc(err.message), 'error');

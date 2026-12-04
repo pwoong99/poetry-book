@@ -1,11 +1,11 @@
 /**
- * 우리 반 시집 — Google Apps Script 서버
+ * 우리 반 문집 — Google Apps Script 서버
  * 만든이: 푸르이든
  *
  * 구성
  *  - 스프레드시트 '학생' 시트 : 학생 계정 + 작품 정보(한 학생 = 한 줄)
- *  - 스프레드시트 '설정' 시트 : 시집 제목, 학급 이름, 공유 코드, 교사 비밀번호, 드라이브 폴더ID
- *  - 구글 드라이브 폴더       : 시화 이미지(JPG)·낭독 음성(MP3) 실제 파일 (비공개 유지)
+ *  - 스프레드시트 '설정' 시트 : 문집 제목, 학급 이름, 공유 코드, 교사 비밀번호, 드라이브 폴더ID
+ *  - 구글 드라이브 폴더       : 작품 이미지(JPG)·낭독 음성(MP3) 실제 파일 (비공개 유지)
  *
  * 처음 한 번: 편집기에서 setup 함수를 실행하세요.
  * 배포: 배포 → 새 배포 → 웹 앱 / 실행: 나 / 액세스: 모든 사용자
@@ -14,7 +14,7 @@
 const SHEET_STUDENTS = '학생';
 const SHEET_SETTINGS = '설정';
 
-const HEADERS = ['번호', '이름', '아이디', '비밀번호', '시 제목', '시화 파일ID', '낭독 파일ID', '음성 형식', '상태', '제출 시각', '순서'];
+const HEADERS = ['번호', '이름', '아이디', '비밀번호', '글 제목', '작품 파일ID', '낭독 파일ID', '음성 형식', '상태', '제출 시각', '순서'];
 const COL = { NO: 0, NAME: 1, ID: 2, PW: 3, TITLE: 4, IMG: 5, AUDIO: 6, AUDIO_MIME: 7, STATUS: 8, UPDATED: 9, ORDER: 10 };
 
 const STATUS = { NONE: '미제출', REVIEW: '검토중', PUBLIC: '공개', HIDDEN: '숨김' };
@@ -55,11 +55,11 @@ function setup() {
 
   const cur = readSettings_();
   const defaults = [
-    [KEY.TITLE, cur[KEY.TITLE] || '', '시집 제목 (교사 화면에서도 바꿀 수 있어요)'],
+    [KEY.TITLE, cur[KEY.TITLE] || '', '문집 제목 (교사 화면에서도 바꿀 수 있어요)'],
     [KEY.CLASS, cur[KEY.CLASS] || '6학년 3반', '표지에 표시되는 학급 이름'],
     [KEY.CODE, cur[KEY.CODE] || makeCode_(10), '학부모 공유 링크 코드 (바꾸면 이전 링크는 막혀요)'],
     [KEY.TEACHER_PW, cur[KEY.TEACHER_PW] || String(Math.floor(100000 + Math.random() * 900000)), '교사 화면 비밀번호 (직접 바꿔도 돼요)'],
-    [KEY.FOLDER, cur[KEY.FOLDER] || DriveApp.createFolder('우리 반 시집 파일').getId(), '시화·음성 파일이 저장되는 드라이브 폴더'],
+    [KEY.FOLDER, cur[KEY.FOLDER] || DriveApp.createFolder('우리 반 문집 파일').getId(), '작품·음성 파일이 저장되는 드라이브 폴더'],
   ];
   st.getRange(2, 1, defaults.length, 3).setValues(defaults);
   st.setColumnWidth(1, 140); st.setColumnWidth(2, 260); st.setColumnWidth(3, 320);
@@ -94,7 +94,7 @@ function fillPasswords() {
 /* ───────────────────────── 웹 요청 처리 ───────────────────────── */
 
 function doGet() {
-  return ContentService.createTextOutput('우리 반 시집 서버가 동작 중입니다.');
+  return ContentService.createTextOutput('우리 반 문집 서버가 동작 중입니다.');
 }
 
 function doPost(e) {
@@ -112,7 +112,7 @@ function doPost(e) {
 }
 
 const ACTIONS = {
-  /* 공개 시집 (학부모) */
+  /* 공개 문집 (학부모) */
   bookInfo: function (req) {
     checkCode_(req.code);
     const s = readSettings_();
@@ -186,7 +186,7 @@ const ACTIONS = {
         sh.getRange(row, COL.TITLE + 1).setValue(req.title.trim().slice(0, 60));
       }
       if (req.image && req.image.b64) {
-        const blob = Utilities.newBlob(Utilities.base64Decode(req.image.b64), req.image.mime || 'image/jpeg', base + '_시화.jpg');
+        const blob = Utilities.newBlob(Utilities.base64Decode(req.image.b64), req.image.mime || 'image/jpeg', base + '_작품.jpg');
         const f = folder.createFile(blob);
         trashQuietly_(st.img);
         sh.getRange(row, COL.IMG + 1).setValue(f.getId());
@@ -338,7 +338,7 @@ function findByNo_(no) {
   return readStudents_().filter(function (x) { return String(x.no) === String(no); })[0];
 }
 
-// 제목·시화·낭독 중 하나라도 있으면 작품으로 봄
+// 제목·작품·낭독 중 하나라도 있으면 작품으로 봄
 function hasWork_(st) {
   return !!(st.img || st.audio || st.title);
 }
@@ -367,7 +367,7 @@ function publicStudent_(st) {
 
 function fileOf_(st, kind) {
   const id = kind === 'audio' ? st.audio : st.img;
-  if (!id) throw new Error(kind === 'audio' ? '낭독 음성이 없어요.' : '시화가 없어요.');
+  if (!id) throw new Error(kind === 'audio' ? '낭독 음성이 없어요.' : '작품이 없어요.');
   const blob = DriveApp.getFileById(id).getBlob();
   return {
     b64: Utilities.base64Encode(blob.getBytes()),
@@ -391,7 +391,7 @@ function checkTeacher_(token) {
 
 function checkCode_(code) {
   const real = String(readSettings_()[KEY.CODE] || '').trim();
-  if (!real || String(code || '').trim() !== real) throw new Error('시집 링크가 올바르지 않아요. 선생님께 받은 링크를 다시 확인해 주세요.');
+  if (!real || String(code || '').trim() !== real) throw new Error('문집 링크가 올바르지 않아요. 선생님께 받은 링크를 다시 확인해 주세요.');
 }
 
 function readSettings_() {

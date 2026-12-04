@@ -56,7 +56,7 @@
     renderTable();
   }
 
-  /* ───── 시집 정보 · 링크 ───── */
+  /* ───── 문집 정보 · 링크 ───── */
   function shareUrl() { return `${base}index.html?book=${encodeURIComponent(data.settings.code)}`; }
 
   function renderSettings() {
@@ -83,7 +83,7 @@
   });
 
   $('newCodeBtn').addEventListener('click', async () => {
-    if (!confirm('새 링크를 만들면 지금까지 보낸 링크로는 시집을 볼 수 없어요. 새로 만들까요?')) return;
+    if (!confirm('새 링크를 만들면 지금까지 보낸 링크로는 문집을 볼 수 없어요. 새로 만들까요?')) return;
     try {
       const r = await API.call('teacherNewCode', { token });
       data.settings.code = r.code;
@@ -142,7 +142,7 @@
       await API.call('teacherSetStatus', { token, nos, status });
       nos.forEach((no) => { const s = byNo(no); if (s && s.status !== '미제출') s.status = status; });
       renderTable();
-      toast(status === '공개' ? '시집에 공개했어요' : status === '숨김' ? '숨겼어요' : '확인 중으로 바꿨어요');
+      toast(status === '공개' ? '문집에 공개했어요' : status === '숨김' ? '숨겼어요' : '확인 중으로 바꿨어요');
     } catch (e) { fail(e); renderTable(); }
   }
 
@@ -230,7 +230,7 @@
       const f = await API.call('teacherFile', { token, no: s.no, kind });
       const url = API.fileToUrl(f);
       $('modalBody').innerHTML = kind === 'image'
-        ? `<img src="${url}" alt="시화">`
+        ? `<img src="${url}" alt="작품">`
         : `<audio controls autoplay src="${url}"></audio>`;
     } catch (e) {
       $('modalBody').innerHTML = `<div class="msg error">${esc(e.message)}</div>`;

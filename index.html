@@ -4,32 +4,32 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fbf6ec">
-<title>우리 반 시집</title>
+<title>우리 반 문집</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/common.css?v=1.06">
-<link rel="stylesheet" href="css/viewer.css?v=1.06">
+<link rel="stylesheet" href="css/common.css?v=1.07">
+<link rel="stylesheet" href="css/viewer.css?v=1.07">
 </head>
 <body class="viewer">
 <section class="home hidden" id="home">
   <div class="home-inner">
     <div class="home-deco">❦</div>
-    <h1>우리 반 시집</h1>
-    <p class="home-sub">시화와 낭독으로 엮은 우리 반 시집</p>
+    <h1>우리 반 문집</h1>
+    <p class="home-sub">글·그림과 낭독으로 엮은 우리 반 문집</p>
     <div class="home-grid">
       <button class="home-btn book" id="homeBook">
-        <span class="hi">📖</span><b>시집 보기</b><small>시화를 넘기며 낭독 듣기</small>
+        <span class="hi">📖</span><b>문집 보기</b><small>작품을 넘기며 낭독 듣기</small>
       </button>
       <a class="home-btn student" href="student.html">
-        <span class="hi">✏️</span><b>내 시 올리기</b><small>학생: 시화와 낭독 제출</small>
+        <span class="hi">✏️</span><b>내 글 올리기</b><small>학생: 글·작품과 낭독 제출</small>
       </a>
       <a class="home-btn teacher" href="teacher.html">
         <span class="hi">🧑‍🏫</span><b>선생님</b><small>확인·공개·공유 링크</small>
       </a>
     </div>
     <div class="code-box hidden" id="codeBox">
-      <p>선생님께 받은 시집 링크(또는 코드)를 붙여 넣어 주세요.</p>
+      <p>선생님께 받은 문집 링크(또는 코드)를 붙여 넣어 주세요.</p>
       <div class="row">
         <input type="text" id="codeInput" placeholder="https://…/index.html?book=… 또는 코드">
         <button class="btn primary" id="codeOpen">열기</button>
@@ -40,7 +40,7 @@
 </section>
 <div id="app">
   <header class="topbar">
-    <div class="tb-title" id="tbTitle">우리 반 시집</div>
+    <div class="tb-title" id="tbTitle">우리 반 문집</div>
     <div class="tb-right">
       <span class="pagenum" id="pageNum"></span>
       <button class="tb-btn" id="tocBtn" aria-label="목차">목차</button>
@@ -59,7 +59,7 @@
       <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
     </button>
     <div class="pinfo">
-      <div class="pname" id="pName">시집을 펼쳐 주세요</div>
+      <div class="pname" id="pName">문집을 펼쳐 주세요</div>
       <div class="pbar">
         <input type="range" id="seek" min="0" max="1000" value="0" disabled aria-label="재생 위치">
         <span class="ptime" id="pTime">0:00</span>
@@ -82,9 +82,9 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/config.js?v=1.06"></script>
-<script src="js/api.js?v=1.06"></script>
-<script src="js/media.js?v=1.06"></script>
-<script src="js/viewer.js?v=1.06"></script>
+<script src="js/config.js?v=1.07"></script>
+<script src="js/api.js?v=1.07"></script>
+<script src="js/media.js?v=1.07"></script>
+<script src="js/viewer.js?v=1.07"></script>
 </body>
 </html>

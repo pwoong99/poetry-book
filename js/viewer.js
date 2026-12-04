@@ -1,4 +1,4 @@
-// 시집 뷰어 (학부모·학생 공용, 로그인 없이 공유 코드로 열람)
+// 문집 뷰어 (학부모·학생 공용, 로그인 없이 공유 코드로 열람)
 (() => {
   const $ = (id) => document.getElementById(id);
   const book = $('book'), audio = $('audio');
@@ -35,8 +35,8 @@
     API.call('bookInfo', { code })
       .then((data) => {
         info = data;
-        try { localStorage.setItem(CODE_KEY, code); } catch (e) { /* 무시 */ } // 첫 화면 '시집 보기'에서 다시 쓰기
-        const title = info.title || '우리 반 시집';
+        try { localStorage.setItem(CODE_KEY, code); } catch (e) { /* 무시 */ } // 첫 화면 '문집 보기'에서 다시 쓰기
+        const title = info.title || '우리 반 문집';
         document.title = title;
         $('tbTitle').textContent = title;
         pages = [{ type: 'cover' }]
@@ -51,11 +51,11 @@
         if (/링크가 올바르지/.test(e.message) && savedCode() === code) {
           try { localStorage.removeItem(CODE_KEY); } catch (er) { /* 무시 */ }
         }
-        showMessageCover('시집을 열 수 없어요', e.message, true);
+        showMessageCover('문집을 열 수 없어요', e.message, true);
       });
   }
 
-  /* ───── 첫 화면 (학생·선생님·시집 보기) ───── */
+  /* ───── 첫 화면 (학생·선생님·문집 보기) ───── */
   function showHome() {
     document.body.classList.add('home-mode');
     $('home').classList.remove('hidden');
@@ -94,7 +94,7 @@
   }
 
   function showLoadingCover() {
-    placeSingle(el('div', 'page cover', `<div class="loading"><div class="spinner"></div>시집을 펼치는 중…</div>`));
+    placeSingle(el('div', 'page cover', `<div class="loading"><div class="spinner"></div>문집을 펼치는 중…</div>`));
     setNav(false, false);
   }
 
@@ -114,10 +114,10 @@
       const n = info.pages.length;
       const e = el('div', 'page cover', `
         <div class="deco">❦</div>
-        <h1>${esc(info.title || '우리 반 시집')}</h1>
+        <h1>${esc(info.title || '우리 반 문집')}</h1>
         <div class="cls">${esc(info.className)}</div>
-        <div class="count">${n ? n + '편의 시와 낭독' : '아직 공개된 시가 없어요'}</div>
-        ${n ? `<button class="btn primary" data-open>시집 펼치기</button>
+        <div class="count">${n ? n + '편의 글과 낭독' : '아직 공개된 글이 없어요'}</div>
+        ${n ? `<button class="btn primary" data-open>문집 펼치기</button>
                <div class="note">🔊 소리를 켜고 아이들의 목소리를 들어 보세요</div>` : ''}
         ${maker()}`);
       const b = e.querySelector('[data-open]');
@@ -134,12 +134,12 @@
       e.querySelector('[data-first]').addEventListener('click', () => goTo(1, -1));
       return e;
     }
-    // 시화 장
+    // 작품 장
     const caption = p.title
       ? `<span class="ct">${esc(p.title)}</span><span class="cn">${esc(p.name)}</span>`
       : `<span class="ct">${esc(p.name)}</span>`;
     if (p.hasImage === false) {
-      // 시화 없이 제목·낭독만 낸 작품: 종이 장에 제목과 이름
+      // 작품 없이 제목·낭독만 낸 작품: 종이 장에 제목과 이름
       return el('div', 'page', `
         <div class="art"><div class="no-art">
           <div class="na-deco">❦</div>
@@ -149,18 +149,18 @@
         </div></div>`);
     }
     const e = el('div', 'page', `
-      <div class="art"><div class="loading"><div class="spinner"></div>시화를 불러오는 중…</div></div>
+      <div class="art"><div class="loading"><div class="spinner"></div>작품을 불러오는 중…</div></div>
       <div class="caption">${caption}</div>`);
     const art = e.querySelector('.art');
     getImage(p.no).then((url) => {
       const img = new Image();
-      img.alt = `${p.name} 학생의 시${p.title ? ` 「${p.title}」` : ''}`;
+      img.alt = `${p.name} 학생의 글${p.title ? ` 「${p.title}」` : ''}`;
       img.onload = () => img.classList.add('ready');
       img.src = url;
       art.innerHTML = '';
       art.appendChild(img);
     }).catch((err) => {
-      art.innerHTML = `<div class="page-error">시화를 불러오지 못했어요.<br><small>${esc(err.message)}</small><br>
+      art.innerHTML = `<div class="page-error">작품을 불러오지 못했어요.<br><small>${esc(err.message)}</small><br>
         <button class="btn small" style="margin-top:10px">다시 시도</button></div>`;
       art.querySelector('button').addEventListener('click', () => { imgCache.delete(p.no); goTo(i, 0, true); });
     });
@@ -323,7 +323,7 @@
     const p = pages[idx];
     const my = gen;
     if (p.type !== 'poem') {
-      resetPlayer(p.type === 'cover' ? '시집을 펼쳐 주세요' : '모든 낭독이 끝났어요', false);
+      resetPlayer(p.type === 'cover' ? '문집을 펼쳐 주세요' : '모든 낭독이 끝났어요', false);
       return;
     }
     const label = p.title ? `${p.name} · ${p.title}` : p.name;

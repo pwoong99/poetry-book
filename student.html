@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>내 시 올리기 · 우리 반 시집</title>
+<title>내 글 올리기 · 우리 반 문집</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/common.css?v=1.06">
+<link rel="stylesheet" href="css/common.css?v=1.07">
 <style>
   .login-card { max-width: 460px; margin: 8vh auto 0; }
   .login-card h1, .roster-card h1 { font-family: var(--font-poem); text-align: center; margin: 0 0 6px; font-size: 1.9rem; }
@@ -67,7 +67,7 @@
   <!-- 로그인 -->
   <section id="loginView" class="hidden">
     <div class="card roster-card" id="pickStep">
-      <h1>내 시 올리기</h1>
+      <h1>내 글 올리기</h1>
       <div class="sub">내 번호와 이름을 눌러 주세요</div>
       <div class="roster" id="roster"><div class="spinner" style="margin:20px auto"></div></div>
       <div id="rosterMsg"></div>
@@ -90,7 +90,7 @@
   <section id="mainView" class="hidden">
     <div class="app-head">
       <div>
-        <h1>내 시 올리기</h1>
+        <h1>내 글 올리기</h1>
         <div class="who" style="margin-top:6px"><b id="whoName"></b><span class="badge" id="whoStatus"></span></div>
       </div>
       <div class="row">
@@ -103,16 +103,16 @@
     <div class="progress" id="progress"></div>
 
     <div class="card" id="secTitle">
-      <h2><span class="step">1</span>시 제목</h2>
+      <h2><span class="step">1</span>글 제목</h2>
       <input type="text" id="title" maxlength="60" placeholder="예) 바다가 들려준 이야기">
     </div>
 
     <div class="card" id="secArt">
-      <h2><span class="step">2</span>시화 올리기</h2>
+      <h2><span class="step">2</span>작품 올리기</h2>
       <label class="drop" for="artFile">
         <div class="big">🖼️</div>
         <div><b>사진 또는 PDF 고르기</b></div>
-        <div class="hint">시화를 찍은 사진이나 PDF 파일을 올려요. PDF는 첫 쪽만 실려요.</div>
+        <div class="hint">글이나 그림을 찍은 사진, PDF 파일을 올려요. PDF는 첫 쪽만 실려요.</div>
       </label>
       <input class="sr" type="file" id="artFile" accept="image/*,application/pdf">
       <div id="artMsg"></div>
@@ -141,8 +141,8 @@
     </div>
     <div id="saveMsg"></div>
 
-    <p class="hint" style="text-align:center;margin-top:16px">제출하면 선생님이 확인한 뒤 시집에 실려요.<br>
-      제목·시화·낭독은 언제든 다시 들어와서 넣거나 고칠 수 있어요.</p>
+    <p class="hint" style="text-align:center;margin-top:16px">제출하면 선생님이 확인한 뒤 문집에 실려요.<br>
+      제목·작품·낭독은 언제든 다시 들어와서 넣거나 고칠 수 있어요.</p>
   </section>
 
   <div id="bootMsg" class="hidden" style="text-align:center;margin-top:20vh"><div class="spinner" style="margin:0 auto"></div></div>
@@ -166,9 +166,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
-<script src="js/config.js?v=1.06"></script>
-<script src="js/api.js?v=1.06"></script>
-<script src="js/media.js?v=1.06"></script>
-<script src="js/student.js?v=1.06"></script>
+<script src="js/config.js?v=1.07"></script>
+<script src="js/api.js?v=1.07"></script>
+<script src="js/media.js?v=1.07"></script>
+<script src="js/student.js?v=1.07"></script>
 </body>
 </html>

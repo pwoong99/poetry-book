@@ -1,6 +1,6 @@
-// 시화 이미지·PDF 변환, 낭독 녹음·MP3 변환 도우미
+// 작품 이미지·PDF 변환, 낭독 녹음·MP3 변환 도우미
 const Media = (() => {
-  const MAX_SIDE = 1600;        // 시화 긴 변 최대 픽셀
+  const MAX_SIDE = 1600;        // 작품 긴 변 최대 픽셀
   const JPEG_QUALITY = 0.85;
   const AUDIO_RATE = 22050;     // 낭독용으로 충분한 품질
   const AUDIO_KBPS = 64;
@@ -52,7 +52,7 @@ const Media = (() => {
     return { blob: await canvasToJpeg(c), pages: pdf.numPages };
   }
 
-  // 사진이든 PDF든 시화용 JPG 하나로
+  // 사진이든 PDF든 작품용 JPG 하나로
   async function prepareArtwork(file) {
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     return isPdf ? pdfToJpeg(file) : imageToJpeg(file);
