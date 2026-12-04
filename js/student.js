@@ -8,6 +8,7 @@
   let me = null;
   let newArt = null;      // Blob (JPG)
   let newAudio = null;    // { blob, mime, ext }
+  let removeAudio = false; // 올라간 낭독 지우기
   let recorder = null;
   let busy = false;
 
@@ -104,7 +105,7 @@
     $('whoName').textContent = `${me.no}번 ${me.name}`;
     renderStatus();
     $('title').value = me.title || '';
-    newArt = null; newAudio = null;
+    newArt = null; newAudio = null; removeAudio = false;
     $('artPreview').innerHTML = ''; $('audioPreview').innerHTML = '';
     if (me.hasImage) loadExisting('image');
     if (me.hasAudio) loadExisting('audio');
@@ -112,6 +113,22 @@
       $('recBox').innerHTML = '<span class="hint">이 기기에서는 바로 녹음이 안 돼요. 아래에서 음성 파일을 골라 주세요.</span>';
     }
     updateSaveBar();
+  }
+
+  // 제출 현황: 제목·시화·낭독 중 무엇이 들어갔는지
+  function renderProgress() {
+    const items = [
+      ['제목', 'secTitle', !!me.title, $('title').value.trim() !== (me.title || '')],
+      ['시화', 'secArt', me.hasImage, !!newArt],
+      ['낭독', 'secAudio', me.hasAudio && !removeAudio, !!newAudio || removeAudio],
+    ];
+    $('progress').innerHTML = items.map(([name, sec, done, changed]) => {
+      const cls = changed ? 'new' : done ? 'done' : 'todo';
+      const mark = changed ? '✏️ 바꾸는 중' : done ? '✓ 올림' : '아직';
+      return `<button type="button" class="${cls}" data-sec="${sec}">${name} · ${mark}</button>`;
+    }).join('');
+    $('progress').querySelectorAll('button').forEach((b) =>
+      b.addEventListener('click', () => $(b.dataset.sec).scrollIntoView({ behavior: 'smooth', block: 'start' })));
   }
 
   function renderStatus() {
@@ -131,7 +148,16 @@
       const url = API.fileToUrl(f);
       $(box).innerHTML = kind === 'image'
         ? `<div class="hint" style="margin-bottom:8px">지금 올라가 있는 시화</div><img src="${url}" alt="내 시화">`
-        : `<div class="hint" style="margin-bottom:6px">지금 올라가 있는 낭독</div><audio controls src="${url}"></audio>`;
+        : `<div class="hint" style="margin-bottom:6px">지금 올라가 있는 낭독 · 다시 녹음하거나 파일을 고르면 바뀌어요</div>
+           <audio controls src="${url}"></audio>
+           <div class="remove-row"><button class="btn small ghost" type="button" id="rmAudio">🗑 낭독 지우기</button></div>`;
+      $('rmAudio')?.addEventListener('click', () => {
+        removeAudio = true; newAudio = null;
+        $('audioPreview').innerHTML = `<div class="msg info">제출하면 올라간 낭독이 지워져요.
+          <button class="btn small" type="button" id="rmCancel" style="margin-left:8px">취소</button></div>`;
+        $('rmCancel').addEventListener('click', () => { removeAudio = false; loadExisting('audio'); updateSaveBar(); });
+        updateSaveBar();
+      });
     } catch (e) {
       $(box).innerHTML = `<div class="hint">올라간 파일을 불러오지 못했어요. (${esc(e.message)})</div>`;
     }
@@ -201,6 +227,7 @@
       const r = await Media.toMp3(blob, (p) => msg('audioMsg', `음성을 준비하는 중… ${Math.round(p * 100)}%`));
       if (r.duration < 1) throw Object.assign(new Error('녹음이 너무 짧아요. 다시 녹음해 주세요.'), { user: true });
       newAudio = { blob: r.blob, mime: 'audio/mpeg', ext: 'mp3' };
+      removeAudio = false;
       msg('audioMsg', '');
     } catch (err) {
       if (err.user) { msg('audioMsg', esc(err.message), 'error'); updateSaveBar(); return; }
@@ -214,6 +241,7 @@
         return;
       }
       newAudio = { blob, mime, ext: Media.extOf(mime) };
+      removeAudio = false;
       msg('audioMsg', '');
     }
     const url = URL.createObjectURL(newAudio.blob);
@@ -224,7 +252,7 @@
   $('title').addEventListener('input', updateSaveBar);
 
   function dirty() {
-    return !!(newArt || newAudio || ($('title').value.trim() !== (me?.title || '')));
+    return !!(newArt || newAudio || removeAudio || ($('title').value.trim() !== (me?.title || '')));
   }
 
   function updateSaveBar() {
@@ -232,15 +260,17 @@
     if ($('title').value.trim() !== (me.title || '')) parts.push('제목');
     if (newArt) parts.push('시화');
     if (newAudio) parts.push('낭독');
+    if (removeAudio) parts.push('낭독 지우기');
     const missing = [];
     if (!$('title').value.trim()) missing.push('제목');
     if (!(me.hasImage || newArt)) missing.push('시화');
-    if (!(me.hasAudio || newAudio)) missing.push('낭독');
+    if (!((me.hasAudio && !removeAudio) || newAudio)) missing.push('낭독');
     const later = missing.length && missing.length < 3 ? ` · ${missing.join(', ')}은(는) 나중에 올려도 돼요` : '';
     $('saveInfo').textContent = parts.length
       ? `바꾼 내용: ${parts.join(', ')}${later}`
       : (me.status === '미제출' ? '제목, 시화, 낭독 중 준비된 것부터 올려도 돼요' : '바꾼 내용이 없어요');
     $('saveBtn').disabled = busy || !parts.length;
+    renderProgress();
   }
 
   $('saveBtn').addEventListener('click', async () => {
@@ -253,10 +283,15 @@
       const body = { token, title: $('title').value.trim() };
       if (newArt) body.image = { b64: await API.blobToBase64(newArt), mime: 'image/jpeg' };
       if (newAudio) body.audio = { b64: await API.blobToBase64(newAudio.blob), mime: newAudio.mime, ext: newAudio.ext };
+      else if (removeAudio) body.removeAudio = true;
       me = await API.call('studentSave', body, { retries: 0 });
-      newArt = null; newAudio = null;
+      const hadNewAudio = !!newAudio;
+      newArt = null; newAudio = null; removeAudio = false;
       renderStatus();
-      msg('saveMsg', '제출했어요! 선생님이 확인하면 시집에 실려요. 🌱', 'ok');
+      if (!me.hasAudio) $('audioPreview').innerHTML = '';
+      else if (hadNewAudio) loadExisting('audio');
+      const later = !me.hasAudio ? ' 낭독은 나중에 다시 들어와서 녹음해도 돼요.' : '';
+      msg('saveMsg', '제출했어요! 선생님이 확인하면 시집에 실려요. 🌱' + later, 'ok');
       toast('제출 완료!');
     } catch (err) {
       msg('saveMsg', '제출하지 못했어요: ' + esc(err.message), 'error');
@@ -265,6 +300,31 @@
       btn.textContent = '제출하기';
       updateSaveBar();
     }
+  });
+
+  /* ───── 비밀번호 바꾸기 ───── */
+  const pwModal = $('pwModal');
+  $('pwBtn').addEventListener('click', () => {
+    $('pwForm').reset(); msg('pwMsg', '');
+    pwModal.classList.remove('hidden');
+    setTimeout(() => $('pwOld').focus(), 50);
+  });
+  $('pwClose').addEventListener('click', () => pwModal.classList.add('hidden'));
+  pwModal.addEventListener('click', (e) => { if (e.target === pwModal) pwModal.classList.add('hidden'); });
+  $('pwForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const oldPw = $('pwOld').value.trim(), newPw = $('pwNew').value.trim();
+    if (!/^[0-9A-Za-z]{4,20}$/.test(newPw)) { msg('pwMsg', '새 비밀번호는 숫자·영문 4~20자로 정해 주세요.', 'error'); return; }
+    if (newPw !== $('pwNew2').value.trim()) { msg('pwMsg', '새 비밀번호 두 개가 서로 달라요.', 'error'); return; }
+    if (newPw === oldPw) { msg('pwMsg', '지금 비밀번호와 다르게 정해 주세요.', 'error'); return; }
+    const btn = $('pwSave'); btn.disabled = true; btn.textContent = '바꾸는 중…';
+    try {
+      await API.call('studentChangePassword', { token, oldPw, newPw }, { retries: 0 });
+      pwModal.classList.add('hidden');
+      toast('비밀번호를 바꿨어요. 다음부터 새 비밀번호로 들어와요.');
+    } catch (err) {
+      msg('pwMsg', esc(err.message), 'error');
+    } finally { btn.disabled = false; btn.textContent = '바꾸기'; }
   });
 
   window.addEventListener('beforeunload', (e) => {

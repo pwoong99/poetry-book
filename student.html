@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/common.css?v=1.05">
+<link rel="stylesheet" href="css/common.css?v=1.06">
 <style>
   .login-card { max-width: 460px; margin: 8vh auto 0; }
   .login-card h1, .roster-card h1 { font-family: var(--font-poem); text-align: center; margin: 0 0 6px; font-size: 1.9rem; }
@@ -48,6 +48,16 @@
   .save-bar { position: sticky; bottom: 12px; z-index: 5; }
   .save-bar .card { padding: 14px 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .save-bar .grow { flex: 1; min-width: 200px; color: var(--ink-soft); font-size: .95rem; }
+  .progress { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .progress button {
+    display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+    border: 1.5px solid var(--line); background: #fff; font-size: 1rem; font-weight: 700;
+  }
+  .progress .done { background: var(--green-soft); border-color: #bcd6c1; color: var(--green); }
+  .progress .todo { color: var(--ink-soft); }
+  .progress .new { background: var(--blue-soft); border-color: #bfd2e3; color: var(--blue); }
+  .card h2 .opt { font-size: .85rem; font-weight: 400; color: var(--ink-soft); background: var(--paper); padding: 2px 10px; border-radius: 999px; }
+  .remove-row { margin-top: 10px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
@@ -84,17 +94,20 @@
         <div class="who" style="margin-top:6px"><b id="whoName"></b><span class="badge" id="whoStatus"></span></div>
       </div>
       <div class="row">
+        <button class="btn small ghost" id="pwBtn">🔑 비밀번호 바꾸기</button>
         <a class="btn small ghost" href="index.html" id="homeLink">처음 화면</a>
         <button class="btn small ghost" id="logoutBtn">나가기</button>
       </div>
     </div>
 
-    <div class="card">
+    <div class="progress" id="progress"></div>
+
+    <div class="card" id="secTitle">
       <h2><span class="step">1</span>시 제목</h2>
       <input type="text" id="title" maxlength="60" placeholder="예) 바다가 들려준 이야기">
     </div>
 
-    <div class="card">
+    <div class="card" id="secArt">
       <h2><span class="step">2</span>시화 올리기</h2>
       <label class="drop" for="artFile">
         <div class="big">🖼️</div>
@@ -106,8 +119,8 @@
       <div class="art-preview" id="artPreview"></div>
     </div>
 
-    <div class="card">
-      <h2><span class="step">3</span>낭독 녹음하기</h2>
+    <div class="card" id="secAudio">
+      <h2><span class="step">3</span>낭독 녹음하기 <span class="opt">나중에 넣어도 돼요</span></h2>
       <div class="rec-box" id="recBox">
         <button class="btn primary rec-btn" id="recBtn">🎙️ 녹음 시작</button>
         <span class="rec-time" id="recTime">0:00</span>
@@ -128,19 +141,34 @@
     </div>
     <div id="saveMsg"></div>
 
-    <p class="hint" style="text-align:center;margin-top:16px">제출하면 선생님이 확인한 뒤 시집에 실려요. 다시 고쳐 제출해도 돼요.</p>
+    <p class="hint" style="text-align:center;margin-top:16px">제출하면 선생님이 확인한 뒤 시집에 실려요.<br>
+      제목·시화·낭독은 언제든 다시 들어와서 넣거나 고칠 수 있어요.</p>
   </section>
 
   <div id="bootMsg" class="hidden" style="text-align:center;margin-top:20vh"><div class="spinner" style="margin:0 auto"></div></div>
   <div class="maker" id="maker"></div>
 </div>
+<div class="modal-bg hidden" id="pwModal">
+  <div class="modal" style="max-width:440px">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px"><b>비밀번호 바꾸기</b>
+      <button class="btn small" id="pwClose" type="button">닫기</button></div>
+    <form id="pwForm" autocomplete="off">
+      <label class="field"><span>지금 비밀번호</span><input type="password" id="pwOld" inputmode="numeric" maxlength="20" required></label>
+      <label class="field"><span>새 비밀번호 (숫자·영문 4~20자)</span><input type="password" id="pwNew" inputmode="numeric" maxlength="20" required></label>
+      <label class="field"><span>새 비밀번호 한 번 더</span><input type="password" id="pwNew2" inputmode="numeric" maxlength="20" required></label>
+      <button class="btn primary block" id="pwSave" type="submit">바꾸기</button>
+      <div id="pwMsg"></div>
+      <p class="hint">새 비밀번호를 잊어버리면 선생님께 말씀드리면 돼요.</p>
+    </form>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
-<script src="js/config.js?v=1.05"></script>
-<script src="js/api.js?v=1.05"></script>
-<script src="js/media.js?v=1.05"></script>
-<script src="js/student.js?v=1.05"></script>
+<script src="js/config.js?v=1.06"></script>
+<script src="js/api.js?v=1.06"></script>
+<script src="js/media.js?v=1.06"></script>
+<script src="js/student.js?v=1.06"></script>
 </body>
 </html>

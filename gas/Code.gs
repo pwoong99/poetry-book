@@ -151,6 +151,19 @@ const ACTIONS = {
     return { token: token, student: publicStudent_(st) };
   },
 
+  // 학생이 스스로 비밀번호 바꾸기
+  studentChangePassword: function (req) {
+    const st = studentByToken_(req.token);
+    const oldPw = String(req.oldPw || '').trim();
+    const newPw = String(req.newPw || '').trim();
+    if (oldPw !== (st.pw || defaultPw_(st.no))) throw new Error('지금 비밀번호가 맞지 않아요.');
+    if (!/^[0-9A-Za-z]{4,20}$/.test(newPw)) throw new Error('새 비밀번호는 숫자·영문 4~20자로 정해 주세요.');
+    // 0으로 시작하는 비밀번호도 그대로 남도록 일반 텍스트 서식으로 저장
+    studentSheet_().getRange(st.row, COL.PW + 1).setNumberFormat('@').setValue(newPw);
+    SpreadsheetApp.flush();
+    return true;
+  },
+
   studentMe: function (req) {
     return publicStudent_(studentByToken_(req.token));
   },
