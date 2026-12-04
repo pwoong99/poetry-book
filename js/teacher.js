@@ -153,6 +153,13 @@
     setStatus(nos, '공개');
   });
 
+  $('unpublishAllBtn').addEventListener('click', () => {
+    const nos = data.students.filter((s) => s.status === '공개').map((s) => s.no);
+    if (!nos.length) { toast('공개 중인 작품이 없어요'); return; }
+    if (!confirm(`공개 중인 작품 ${nos.length}개를 모두 확인 중으로 바꿀까요?\n바꾸면 학부모 문집에서 잠시 보이지 않아요.`)) return;
+    setStatus(nos, '검토중');
+  });
+
   function move(i, d) {
     const j = i + d;
     if (j < 0 || j >= order.length) return;
