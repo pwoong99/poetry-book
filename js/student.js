@@ -115,7 +115,7 @@
     box.innerHTML = '<div class="spinner" style="margin:30px auto"></div>';
     let list;
     try {
-      list = await API.call('studentBooks', { token });
+      list = await API.call('studentBooks', { token, have: API.thumbKeys() });
     } catch (err) {
       if (/로그인이 끝났/.test(err.message)) { sessionStorage.removeItem(TOKEN_KEY); token = ''; startLogin(); return; }
       box.innerHTML = `<div class="msg error">${esc(err.message)}</div>`;
@@ -145,7 +145,11 @@
         <div class="sb-go">›</div>`;
       card.addEventListener('click', () => enterBook(b));
       box.appendChild(card);
-      if (b.hasCover) {
+      const turl = API.thumbUrl(b.thumb);
+      if (turl) {
+        const img = new Image(); img.alt = ''; img.src = turl;
+        card.querySelector('.sb-cover').appendChild(img);
+      } else if (b.hasCover) {
         API.call('studentCover', { token, bookId: b.id }).then((f) => {
           const img = new Image(); img.alt = ''; img.src = API.fileToUrl(f);
           card.querySelector('.sb-cover').appendChild(img);

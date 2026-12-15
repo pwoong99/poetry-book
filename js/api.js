@@ -61,5 +61,22 @@ const API = (() => {
     return URL.createObjectURL(b64ToBlob(file.b64, file.mime));
   }
 
-  return { call, b64ToBlob, blobToBase64, fileToUrl };
+  /* 책장용 작은 표지 그림을 브라우저에 보관해 두고 다음부터 바로 씀 */
+  const THUMB_PREFIX = 'pbt:';
+  function thumbKeys() {
+    try { return Object.keys(localStorage).filter((k) => k.startsWith(THUMB_PREFIX)).map((k) => k.slice(THUMB_PREFIX.length)); }
+    catch (e) { return []; }
+  }
+  // t: { key, b64? } → 화면에 바로 쓸 수 있는 주소 (없으면 null)
+  function thumbUrl(t) {
+    if (!t || !t.key) return null;
+    let b64 = t.b64;
+    try {
+      if (b64) localStorage.setItem(THUMB_PREFIX + t.key, b64);
+      else b64 = localStorage.getItem(THUMB_PREFIX + t.key);
+    } catch (e) { /* 저장 공간이 없으면 이번만 씀 */ }
+    return b64 ? 'data:image/jpeg;base64,' + b64 : null;
+  }
+
+  return { call, b64ToBlob, blobToBase64, fileToUrl, thumbKeys, thumbUrl };
 })();

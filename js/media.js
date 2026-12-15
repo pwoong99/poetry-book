@@ -171,5 +171,17 @@ const Media = (() => {
     return m + ':' + String(s).padStart(2, '0');
   }
 
-  return { prepareArtwork, toMp3, canRecord, startRecording, extOf, fmtTime, MAX_AUDIO_SEC };
+  // 책장용 작은 표지 그림 (가로 400px)
+  async function makeThumb(blob, width = 400) {
+    const img = await loadImageEl(blob);
+    const scale = Math.min(1, width / img.naturalWidth);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('작은 그림을 만들지 못했어요.'))), 'image/jpeg', 0.8));
+  }
+
+  return { makeThumb, prepareArtwork, toMp3, canRecord, startRecording, extOf, fmtTime, MAX_AUDIO_SEC };
 })();

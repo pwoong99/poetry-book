@@ -23,8 +23,8 @@ const SCOL = { NO: 0, NAME: 1, ID: 2, PW: 3 };
 // 예전 버전에서 학생 시트 E~K에 있던 작품 정보 (자동 옮기기용)
 const LEGACY = { TITLE: 4, IMG: 5, AUDIO: 6, AUDIO_MIME: 7, STATUS: 8, UPDATED: 9, ORDER: 10 };
 
-const B_HEADERS = ['문집ID', '제목', '표지 파일ID', '제출', '책장', '폴더ID', '만든 날짜'];
-const BCOL = { ID: 0, TITLE: 1, COVER: 2, OPEN: 3, SHOW: 4, FOLDER: 5, CREATED: 6 };
+const B_HEADERS = ['문집ID', '제목', '표지 파일ID', '제출', '책장', '폴더ID', '만든 날짜', '표지 작은그림ID'];
+const BCOL = { ID: 0, TITLE: 1, COVER: 2, OPEN: 3, SHOW: 4, FOLDER: 5, CREATED: 6, THUMB: 7 };
 
 const W_HEADERS = ['문집ID', '번호', '이름', '글 제목', '작품 파일ID', '낭독 파일ID', '음성 형식', '상태', '제출 시각', '순서'];
 const WCOL = { BOOK: 0, NO: 1, NAME: 2, TITLE: 3, IMG: 4, AUDIO: 5, AUDIO_MIME: 6, STATUS: 7, UPDATED: 8, ORDER: 9 };
@@ -109,7 +109,7 @@ function ensureSchema_() {
     ws.setFrozenRows(1);
 
     const bs = ss.getSheetByName(SHEET_BOOKS) || ss.insertSheet(SHEET_BOOKS);
-    bs.getRange('A:G').setNumberFormat('@');
+    bs.getRange('A:H').setNumberFormat('@');
     bs.getRange(1, 1, 1, B_HEADERS.length).setValues([B_HEADERS]).setFontWeight('bold').setBackground('#f3e8d2');
     bs.setFrozenRows(1);
     bs.setColumnWidth(2, 200);
@@ -165,9 +165,11 @@ const ACTIONS = {
   shelf: function (req) {
     checkCode_(req.code);
     const works = readWorks_();
-    const books = readBooks_().filter(function (b) { return b.show; }).sort(newestFirst_).map(function (b) {
+    const list = readBooks_().filter(function (b) { return b.show; }).sort(newestFirst_);
+    const thumbs = thumbsOf_(list, req.have);
+    const books = list.map(function (b) {
       return {
-        id: b.id, title: b.title, hasCover: !!b.cover,
+        id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbs[b.id] || null,
         count: works.filter(function (w) { return w.book === b.id && isVisible_(w); }).length
       };
     });
@@ -180,7 +182,8 @@ const ACTIONS = {
     const pages = readWorks_(b.id).filter(isVisible_).sort(byOrder_).map(function (w) {
       return { no: w.no, name: w.name, title: w.title, hasImage: !!w.img, hasAudio: !!w.audio };
     });
-    return { id: b.id, title: b.title, hasCover: !!b.cover, className: readSettings_()[KEY.CLASS] || '', pages: pages };
+    return { id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbsOf_([b], req.have)[b.id] || null,
+      className: readSettings_()[KEY.CLASS] || '', pages: pages };
   },
 
   bookCover: function (req) {
@@ -233,9 +236,11 @@ const ACTIONS = {
   studentBooks: function (req) {
     const st = studentByToken_(req.token);
     const works = readWorks_();
-    return readBooks_().filter(function (b) { return b.open; }).sort(newestFirst_).map(function (b) {
+    const list = readBooks_().filter(function (b) { return b.open; }).sort(newestFirst_);
+    const thumbs = thumbsOf_(list, req.have);
+    return list.map(function (b) {
       const w = works.filter(function (x) { return x.book === b.id && x.no === st.no; })[0];
-      return { id: b.id, title: b.title, hasCover: !!b.cover, my: publicWork_(w, st) };
+      return { id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbs[b.id] || null, my: publicWork_(w, st) };
     });
   },
 
@@ -309,12 +314,15 @@ const ACTIONS = {
     const s = readSettings_();
     const works = readWorks_();
     const students = readStudents_().sort(function (a, b) { return (Number(a.no) || 0) - (Number(b.no) || 0); });
+    const list = readBooks_().sort(newestFirst_);
+    const thumbs = thumbsOf_(list, req.have);
     return {
       settings: { className: s[KEY.CLASS] || '', code: s[KEY.CODE] || '' },
-      books: readBooks_().sort(newestFirst_).map(function (b) {
+      books: list.map(function (b) {
         const ws = works.filter(function (w) { return w.book === b.id && hasWork_(w); });
         return {
-          id: b.id, title: b.title, hasCover: !!b.cover, open: b.open, show: b.show, created: b.created,
+          id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbs[b.id] || null,
+          open: b.open, show: b.show, created: b.created,
           total: students.length,
           submitted: ws.length,
           review: ws.filter(function (w) { return w.status === STATUS.REVIEW; }).length,
@@ -354,7 +362,7 @@ const ACTIONS = {
       const folder = root.createFolder(id + ' ' + title);
       bookSheet_().appendRow([id, title, '', req.open === false ? OPEN.NO : OPEN.YES, req.show === false ? SHOW.NO : SHOW.YES, folder.getId(), today_()]);
       SpreadsheetApp.flush();
-      if (req.cover && req.cover.b64) setCover_(findBook_(id), req.cover);
+      if (req.cover && req.cover.b64) setCover_(findBook_(id), req.cover, req.thumb);
       return { id: id };
     } finally {
       lock.releaseLock();
@@ -373,10 +381,13 @@ const ACTIONS = {
     }
     if (typeof req.open === 'boolean') bs.getRange(b.row, BCOL.OPEN + 1).setValue(req.open ? OPEN.YES : OPEN.NO);
     if (typeof req.show === 'boolean') bs.getRange(b.row, BCOL.SHOW + 1).setValue(req.show ? SHOW.YES : SHOW.NO);
-    if (req.cover && req.cover.b64) setCover_(b, req.cover);
+    if (req.cover && req.cover.b64) setCover_(b, req.cover, req.thumb);
+    else if (req.thumb && req.thumb.b64 && b.cover) setThumb_(b, req.thumb); // 예전 표지에 작은 그림만 채우기
     else if (req.removeCover) {
       trashQuietly_(b.cover);
+      trashQuietly_(b.thumb);
       bs.getRange(b.row, BCOL.COVER + 1).setValue('');
+      bs.getRange(b.row, BCOL.THUMB + 1).setValue('');
     }
     SpreadsheetApp.flush();
     return true;
@@ -485,7 +496,8 @@ function readBooks_() {
       open: String(r[BCOL.OPEN]).trim() !== OPEN.NO,
       show: String(r[BCOL.SHOW]).trim() !== SHOW.NO,
       folder: String(r[BCOL.FOLDER]).trim(),
-      created: String(r[BCOL.CREATED]).trim()
+      created: String(r[BCOL.CREATED]).trim(),
+      thumb: String(r[BCOL.THUMB] || '').trim()
     });
   });
   return out;
@@ -597,10 +609,53 @@ function bookFolder_(b) {
   return f;
 }
 
-function setCover_(b, cover) {
+function setCover_(b, cover, thumb) {
   const f = bookFolder_(b).createFile(Utilities.newBlob(Utilities.base64Decode(cover.b64), cover.mime || 'image/jpeg', '표지.jpg'));
   trashQuietly_(b.cover);
   bookSheet_().getRange(b.row, BCOL.COVER + 1).setValue(f.getId());
+  b.cover = f.getId();
+  if (thumb && thumb.b64) setThumb_(b, thumb);
+  else {
+    trashQuietly_(b.thumb);
+    bookSheet_().getRange(b.row, BCOL.THUMB + 1).setValue('');
+  }
+}
+
+/* 책장용 작은 표지 그림 (가로 400px 안팎) — 드라이브에 저장하고 캐시에도 넣어 둠 */
+function setThumb_(b, thumb) {
+  const bs = bookSheet_();
+  if (!String(bs.getRange(1, BCOL.THUMB + 1).getValue())) {
+    bs.getRange(1, BCOL.THUMB + 1).setValue(B_HEADERS[BCOL.THUMB]).setFontWeight('bold').setBackground('#f3e8d2');
+  }
+  const f = bookFolder_(b).createFile(Utilities.newBlob(Utilities.base64Decode(thumb.b64), 'image/jpeg', '표지_작은그림.jpg'));
+  trashQuietly_(b.thumb);
+  bs.getRange(b.row, BCOL.THUMB + 1).setNumberFormat('@').setValue(f.getId());
+  b.thumb = f.getId();
+  try { CacheService.getScriptCache().put('th_' + f.getId(), thumb.b64, 21600); } catch (e) { /* 너무 크면 캐시 생략 */ }
+}
+
+/* 여러 문집의 작은 표지 그림을 한 번에: { 문집ID: { key, b64 } }
+   have: 브라우저가 이미 가진 그림 key 목록 → 그건 key만 보냄 */
+function thumbsOf_(books, have) {
+  const known = {};
+  (Array.isArray(have) ? have : []).forEach(function (k) { known[String(k)] = true; });
+  const withThumb = books.filter(function (b) { return b.cover && b.thumb; });
+  const need = withThumb.filter(function (b) { return !known[b.thumb]; });
+  const cache = CacheService.getScriptCache();
+  const hit = need.length ? cache.getAll(need.map(function (b) { return 'th_' + b.thumb; })) : {};
+  const out = {};
+  withThumb.forEach(function (b) {
+    if (known[b.thumb]) { out[b.id] = { key: b.thumb }; return; }
+    let b64 = hit['th_' + b.thumb];
+    if (!b64) {
+      try {
+        b64 = Utilities.base64Encode(DriveApp.getFileById(b.thumb).getBlob().getBytes());
+        try { cache.put('th_' + b.thumb, b64, 21600); } catch (e) { /* 캐시 생략 */ }
+      } catch (e) { return; }
+    }
+    out[b.id] = { key: b.thumb, b64: b64 };
+  });
+  return out;
 }
 
 function studentByToken_(token) {

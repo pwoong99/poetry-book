@@ -22,7 +22,8 @@
   let gen = 0;              // 장이 바뀔 때마다 증가 (늦게 도착한 응답 무시용)
   let advanceTimer = null;
   let toldTap = false;
-  let coverUrl = null;      // Promise<url|null> (표지 사진)
+  let coverUrl = null;      // Promise<url|null> (표지 사진 원본)
+  let thumbSrc = null;      // 작은 표지 그림 (바로 보여 줄 것)
 
   const imgCache = new Map();   // no -> Promise<url>
   const audCache = new Map();
@@ -46,10 +47,11 @@
   } else {
     $('shelfBtn').href = shelfUrl();
     showLoadingCover();
-    API.call('bookInfo', { code, bookId })
+    API.call('bookInfo', { code, bookId, have: API.thumbKeys() })
       .then((data) => {
         info = data;
         rememberCode();
+        thumbSrc = API.thumbUrl(info.thumb);
         if (info.hasCover) coverUrl = API.call('bookCover', { code, bookId }).then(API.fileToUrl).catch(() => null);
         const title = info.title || '우리 반 문집';
         document.title = title;
@@ -76,43 +78,68 @@
     $('shelf').classList.remove('hidden');
     $('shelfMaker').textContent = `만든이 ${APP_CONFIG.MAKER} · ${APP_CONFIG.VERSION}`;
     const grid = $('shelfGrid');
-    API.call('shelf', { code }).then(async (data) => {
+    const SHELF_KEY = 'pbs:' + code;
+
+    // 1) 지난번에 본 책장이 있으면 바로 그림 (서버 응답을 기다리지 않음)
+    let shown = '';
+    try {
+      const cached = localStorage.getItem(SHELF_KEY);
+      if (cached) { renderShelf(JSON.parse(cached)); shown = cached; }
+    } catch (e) { /* 무시 */ }
+
+    // 2) 서버에서 새 책장을 받아 바뀐 게 있으면 다시 그림 (가진 작은 그림은 다시 받지 않음)
+    API.call('shelf', { code, have: API.thumbKeys() }).then((data) => {
       rememberCode();
-      $('shelfClass').textContent = data.className ? `${data.className}의 책장` : '우리 반 책장';
-      if (!data.books.length) {
-        grid.innerHTML = '<p class="shelf-empty">아직 책장에 꽂힌 문집이 없어요.</p>';
-        return;
-      }
-      grid.innerHTML = '';
-      data.books.forEach((b, i) => {
-        const [c1, c2] = PALETTE[(Number(String(b.id).replace(/\D/g, '')) || i) % PALETTE.length];
-        const a = el('a', 'bk', `
-          <div class="bk-stand"><div class="bk-cover" style="--c1:${c1};--c2:${c2}">
-            <div class="bk-plain"><span class="bk-deco">❦</span><span class="bk-ptitle">${esc(b.title)}</span></div>
-          </div></div>
-          <div class="bk-title">${esc(b.title)}</div>
-          <div class="bk-count">${b.count ? b.count + '편' : '준비 중'}</div>`);
-        a.href = bookUrl(b.id);
-        a.dataset.id = b.id;
-        if (b.hasCover) a.dataset.cover = '1';
-        grid.appendChild(a);
-      });
-      // 표지 사진은 순서대로 불러옴 (서버에 한꺼번에 몰리지 않게)
-      for (const a of grid.querySelectorAll('.bk[data-cover]')) {
-        try {
-          const url = API.fileToUrl(await API.call('bookCover', { code, bookId: a.dataset.id }));
-          const img = new Image();
-          img.alt = '';
-          img.onload = () => a.querySelector('.bk-cover').classList.add('has-img');
-          img.src = url;
-          a.querySelector('.bk-cover').appendChild(img);
-        } catch (e) { /* 표지를 못 불러오면 기본 표지 그대로 */ }
-      }
+      data.books.forEach((b) => { if (b.thumb) { API.thumbUrl(b.thumb); delete b.thumb.b64; } }); // 그림은 따로 보관
+      const json = JSON.stringify(data);
+      try { localStorage.setItem(SHELF_KEY, json); } catch (e) { /* 무시 */ }
+      if (json !== shown) renderShelf(data);
     }).catch((e) => {
       forgetBadCode(e);
+      try { localStorage.removeItem(SHELF_KEY); } catch (er) { /* 무시 */ }
       grid.innerHTML = `<div class="msg error">${esc(e.message)}</div>
         <div style="margin-top:14px"><a class="btn small" href="index.html">처음 화면으로</a></div>`;
     });
+  }
+
+  function renderShelf(data) {
+    const grid = $('shelfGrid');
+    $('shelfClass').textContent = data.className ? `${data.className}의 책장` : '우리 반 책장';
+    if (!data.books.length) {
+      grid.innerHTML = '<p class="shelf-empty">아직 책장에 꽂힌 문집이 없어요.</p>';
+      return;
+    }
+    grid.innerHTML = '';
+    const slow = []; // 작은 그림이 없는 예전 표지
+    data.books.forEach((b, i) => {
+      const [c1, c2] = PALETTE[(Number(String(b.id).replace(/\D/g, '')) || i) % PALETTE.length];
+      const a = el('a', 'bk', `
+        <div class="bk-stand"><div class="bk-cover" style="--c1:${c1};--c2:${c2}">
+          <div class="bk-plain"><span class="bk-deco">❦</span><span class="bk-ptitle">${esc(b.title)}</span></div>
+        </div></div>
+        <div class="bk-title">${esc(b.title)}</div>
+        <div class="bk-count">${b.count ? b.count + '편' : '준비 중'}</div>`);
+      a.href = bookUrl(b.id);
+      a.dataset.id = b.id;
+      grid.appendChild(a);
+      const url = API.thumbUrl(b.thumb);
+      if (url) setShelfImg(a, url);
+      else if (b.hasCover) slow.push([a, b.id]);
+    });
+    (async () => {
+      for (const [a, id] of slow) {
+        try { setShelfImg(a, API.fileToUrl(await API.call('bookCover', { code, bookId: id }))); } catch (e) { /* 기본 표지 그대로 */ }
+      }
+    })();
+  }
+
+  function setShelfImg(a, url) {
+    const box = a.querySelector('.bk-cover');
+    const img = new Image();
+    img.alt = '';
+    img.onload = () => box.classList.add('has-img');
+    img.src = url;
+    box.appendChild(img);
   }
 
   /* ───── 첫 화면 (학생·선생님·문집 보기) ───── */
@@ -144,8 +171,8 @@
     if (html != null) e.innerHTML = html;
     return e;
   }
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const maker = () => `<div class="maker">만든이 ${esc(APP_CONFIG.MAKER)} · ${esc(APP_CONFIG.VERSION)}</div>`;
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function maker() { return `<div class="maker">만든이 ${esc(APP_CONFIG.MAKER)} · ${esc(APP_CONFIG.VERSION)}</div>`; }
 
   function placeSingle(pageEl) {
     book.innerHTML = '';
@@ -154,7 +181,18 @@
   }
 
   function showLoadingCover() {
-    placeSingle(el('div', 'page cover', `<div class="loading"><div class="spinner"></div>문집을 펼치는 중…</div>`));
+    // 책장에서 본 표지를 기억하고 있으면 그것부터 보여 줌
+    let b = null;
+    try { b = (JSON.parse(localStorage.getItem('pbs:' + code) || '{}').books || []).find((x) => x.id === bookId); } catch (e) { /* 무시 */ }
+    const turl = b && API.thumbUrl(b.thumb);
+    if (turl) {
+      placeSingle(el('div', 'page cover with-img', `
+        <div class="cover-art" style="--bg:url('${turl}')"><img src="${turl}" alt="표지"></div>
+        <div class="cover-band"><h1>${esc(b.title)}</h1><div class="loading" style="flex-direction:row;justify-content:center;margin-top:10px">
+          <div class="spinner" style="width:22px;height:22px"></div>문집을 펼치는 중…</div></div>`));
+    } else {
+      placeSingle(el('div', 'page cover', `<div class="loading"><div class="spinner"></div>문집을 펼치는 중…</div>`));
+    }
     setNav(false, false);
   }
 
@@ -184,14 +222,18 @@
             <div class="cover-art"><div class="loading"><div class="spinner"></div></div></div>
             <div class="cover-band">${body}</div>`)
         : el('div', 'page cover', `<div class="deco">❦</div>${body}${maker()}`);
-      if (info.hasCover && coverUrl) {
-        coverUrl.then((url) => {
-          const art = e.querySelector('.cover-art');
-          if (!url) { art.innerHTML = '<div class="deco">❦</div>'; return; }
+      if (info.hasCover) {
+        const art = e.querySelector('.cover-art');
+        const put = (url) => {
           art.innerHTML = '';
           art.style.setProperty('--bg', `url("${url}")`);
           const img = new Image(); img.alt = '표지'; img.src = url;
           art.appendChild(img);
+        };
+        if (thumbSrc) put(thumbSrc);              // 작은 그림으로 먼저
+        if (coverUrl) coverUrl.then((url) => {    // 원본이 오면 선명하게 바꿈
+          if (url) { const big = new Image(); big.onload = () => put(url); big.src = url; }
+          else if (!thumbSrc) art.innerHTML = '<div class="deco">❦</div>';
         });
       }
       const b = e.querySelector('[data-open]');

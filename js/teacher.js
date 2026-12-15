@@ -63,11 +63,17 @@
     }
     return coverCache.get(id);
   }
-  function paintCover(box, b) {
+  function paintCover(box, b, big) {
     const [c1, c2] = colorsOf(b.id);
     box.style.setProperty('--c1', c1);
     box.style.setProperty('--c2', c2);
     box.innerHTML = '❦';
+    const turl = API.thumbUrl(b.thumb);
+    if (turl) {
+      const img = new Image(); img.alt = '표지'; img.src = turl;
+      box.appendChild(img);
+      if (!big) return; // 목록에서는 작은 그림이면 충분
+    }
     if (b.hasCover) {
       getCover(b.id).then((url) => {
         const img = new Image(); img.alt = '표지'; img.src = url;
@@ -98,10 +104,34 @@
 
   /* ───── 문집 목록 (처음) ───── */
   async function loadHome() {
-    home = await API.call('teacherHome', { token });
+    home = await API.call('teacherHome', { token, have: API.thumbKeys() });
     try { localStorage.setItem('poetry-book-code', home.settings.code); } catch (e) { /* 무시 */ }
     show('homeView');
     renderHome();
+    fillMissingThumbs();
+  }
+
+  // 작은 그림 없이 올린 예전 표지가 있으면, 뒤에서 조용히 작은 그림을 만들어 올림 (한 번만)
+  let filling = false;
+  async function fillMissingThumbs() {
+    if (filling) return;
+    filling = true;
+    try {
+      for (const b of home.books.filter((x) => x.hasCover && !x.thumb)) {
+        try {
+          const url = await getCover(b.id);
+          const blob = await (await fetch(url)).blob();
+          const thumb = await Media.makeThumb(blob);
+          await API.call('teacherUpdateBook', { token, bookId: b.id, thumb: { b64: await API.blobToBase64(thumb) } }, { retries: 0 });
+        } catch (e) { /* 다음에 다시 시도 */ }
+      }
+    } finally { filling = false; }
+  }
+
+  // 표지 사진 → { cover, thumb } 보낼 꾸러미
+  async function coverPayload(blob) {
+    const thumb = await Media.makeThumb(blob);
+    return { cover: { b64: await API.blobToBase64(blob), mime: 'image/jpeg' }, thumb: { b64: await API.blobToBase64(thumb) } };
   }
   $('refreshBtn').addEventListener('click', () => { coverCache.clear(); loadHome().then(() => toast('새로 불러왔어요')).catch(fail); });
 
@@ -189,11 +219,11 @@
     const btn = $('nCreate'); btn.disabled = true; btn.textContent = '만드는 중…';
     try {
       const body = { token, title, open: $('nOpen').checked, show: $('nShow').checked };
-      if (newCover) body.cover = { b64: await API.blobToBase64(newCover), mime: 'image/jpeg' };
+      if (newCover) Object.assign(body, await coverPayload(newCover));
       const r = await API.call('teacherCreateBook', body, { retries: 0 });
       $('newModal').classList.add('hidden');
       toast(`'${title}' 문집을 만들었어요${body.open ? '. 학생들이 바로 글을 올릴 수 있어요' : ''}`);
-      home = await API.call('teacherHome', { token });
+      home = await API.call('teacherHome', { token, have: API.thumbKeys() });
       openBook(r.id);
     } catch (err) {
       $('newMsg').innerHTML = `<div class="msg error">${esc(err.message)}</div>`;
@@ -251,6 +281,8 @@
     show('bootMsg');
     try {
       cur = await API.call('teacherBook', { token, bookId: id });
+      const hb = home && home.books.find((x) => x.id === id);
+      if (hb) cur.book.thumb = hb.thumb; // 작은 그림을 먼저 보여 줌
       order = cur.works.map((w) => w.no);
       orderChanged = false;
       show('bookView');
@@ -273,7 +305,7 @@
     $('bookUrl').value = bookUrl(b.id);
     $('bookOpen').href = bookUrl(b.id);
     $('coverRemove').disabled = !b.hasCover;
-    paintCover($('coverPrev'), b);
+    paintCover($('coverPrev'), b, true);
     $('bookMsg').innerHTML = b.show ? '' : '<div class="msg info">지금은 책장에서 숨겨져 있어서 학부모가 이 문집을 볼 수 없어요.</div>';
     renderTable();
   }
@@ -307,9 +339,10 @@
     $('coverPrev').innerHTML = '<div class="spinner" style="width:26px;height:26px"></div>';
     try {
       const blob = (await Media.prepareArtwork(f)).blob;
-      const ok = await updateBook({ cover: { b64: await API.blobToBase64(blob), mime: 'image/jpeg' } }, '표지 사진을 바꿨어요');
+      const ok = await updateBook(await coverPayload(blob), '표지 사진을 바꿨어요');
       if (ok) {
         cur.book.hasCover = true;
+        cur.book.thumb = null;
         coverCache.set(cur.book.id, Promise.resolve(URL.createObjectURL(blob)));
       }
     } catch (err) { toast(err.message); }
@@ -319,6 +352,7 @@
     if (!confirm('표지 사진을 지울까요? 기본 표지로 바뀌어요.')) return;
     if (await updateBook({ removeCover: true }, '표지 사진을 지웠어요')) {
       cur.book.hasCover = false;
+      cur.book.thumb = null;
       coverCache.delete(cur.book.id);
       renderBook();
     }
