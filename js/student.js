@@ -5,7 +5,10 @@
   const TOKEN_KEY = 'poetry-student-token';
 
   let token = sessionStorage.getItem(TOKEN_KEY) || '';
-  let me = null;
+  let me = null;           // 지금 고른 문집의 내 작품 (no, name, title, hasImage, hasAudio, status)
+  let student = null;      // { no, name }
+  let bookId = '';
+  let bookTitle = '';
   let newArt = null;      // Blob (JPG)
   let newAudio = null;    // { blob, mime, ext }
   let removeAudio = false; // 올라간 낭독 지우기
@@ -22,7 +25,7 @@
     clearTimeout(el._h); el._h = setTimeout(() => el.classList.remove('show'), 2600);
   }
   function show(view) {
-    ['loginView', 'mainView', 'bootMsg'].forEach((v) => $(v).classList.toggle('hidden', v !== view));
+    ['loginView', 'booksView', 'mainView', 'bootMsg'].forEach((v) => $(v).classList.toggle('hidden', v !== view));
   }
 
   /* ───── 로그인: 번호·이름 고르기 → 비밀번호 ───── */
@@ -31,7 +34,7 @@
   if (token) {
     show('bootMsg');
     API.call('studentMe', { token })
-      .then((st) => { me = st; enterMain(); })
+      .then((st) => { student = st; showBooks(true); })
       .catch(() => { token = ''; sessionStorage.removeItem(TOKEN_KEY); startLogin(); });
   } else {
     startLogin();
@@ -83,9 +86,9 @@
     msg('loginMsg', '');
     try {
       const r = await API.call('studentLogin', { no: picked.no, pw: $('lpw').value.trim() });
-      token = r.token; me = r.student;
+      token = r.token; student = r.student;
       sessionStorage.setItem(TOKEN_KEY, token);
-      enterMain();
+      showBooks(true);
     } catch (err) {
       msg('loginMsg', esc(err.message), 'error');
     } finally {
@@ -93,16 +96,84 @@
     }
   });
 
-  $('logoutBtn').addEventListener('click', () => {
+  document.querySelectorAll('.logout').forEach((b) => b.addEventListener('click', () => {
     if (dirty() && !confirm('아직 제출하지 않은 내용이 있어요. 나갈까요?')) return;
     sessionStorage.removeItem(TOKEN_KEY);
+    me = null;
     location.reload();
+  }));
+
+  /* ───── 문집 고르기 ───── */
+  const PALETTE = [['#b5543c', '#e7a77f'], ['#3f6b8f', '#9cc0dc'], ['#4f7d5a', '#a9cfa8'], ['#7a5a96', '#c7b1dd'], ['#a8842c', '#e6cf86'], ['#3e7d7a', '#9fd1cc']];
+  const STATUS_LABEL = { '미제출': '아직 제출 전', '검토중': '선생님 확인 중', '공개': '문집에 실렸어요', '숨김': '잠시 숨김' };
+
+  async function showBooks(autoEnter) {
+    show('booksView');
+    me = null;
+    $('whoName2').textContent = `${student.no}번 ${student.name}`;
+    const box = $('sbooks');
+    box.innerHTML = '<div class="spinner" style="margin:30px auto"></div>';
+    let list;
+    try {
+      list = await API.call('studentBooks', { token });
+    } catch (err) {
+      if (/로그인이 끝났/.test(err.message)) { sessionStorage.removeItem(TOKEN_KEY); token = ''; startLogin(); return; }
+      box.innerHTML = `<div class="msg error">${esc(err.message)}</div>`;
+      return;
+    }
+    if (!list.length) {
+      box.innerHTML = '<div class="msg info">지금 글을 받고 있는 문집이 없어요. 선생님이 문집을 열면 여기에 나타나요.</div>';
+      return;
+    }
+    if (autoEnter && list.length === 1) { enterBook(list[0]); return; }
+    box.innerHTML = '';
+    list.forEach((b, i) => {
+      const [c1, c2] = PALETTE[(Number(String(b.id).replace(/\D/g, '')) || i) % PALETTE.length];
+      const m = b.my;
+      const parts = m.status === '미제출' ? '' : ['제목', '작품', '낭독'].map((n, k) =>
+        `${n} ${[!!m.title, m.hasImage, m.hasAudio][k] ? '✓' : '·'}`).join('  ');
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'sbook';
+      card.innerHTML = `
+        <div class="sb-cover" style="--c1:${c1};--c2:${c2}">❦</div>
+        <div class="sb-info">
+          <div class="sb-title">${esc(b.title)}</div>
+          <span class="badge ${esc(m.status)}">${esc(STATUS_LABEL[m.status] || m.status)}</span>
+          ${parts ? `<div class="sb-parts">${parts}</div>` : ''}
+        </div>
+        <div class="sb-go">›</div>`;
+      card.addEventListener('click', () => enterBook(b));
+      box.appendChild(card);
+      if (b.hasCover) {
+        API.call('studentCover', { token, bookId: b.id }).then((f) => {
+          const img = new Image(); img.alt = ''; img.src = API.fileToUrl(f);
+          card.querySelector('.sb-cover').appendChild(img);
+        }).catch(() => {});
+      }
+    });
+  }
+
+  function enterBook(b) {
+    bookId = b.id;
+    bookTitle = b.title;
+    me = b.my;
+    enterMain();
+  }
+
+  $('booksBtn').addEventListener('click', async () => {
+    if (dirty() && !confirm('아직 제출하지 않은 내용이 있어요. 문집 목록으로 갈까요?')) return;
+    if (recorder) { const r = recorder; recorder = null; try { await r.stop(); } catch (e) { /* 무시 */ } }
+    msg('saveMsg', ''); msg('artMsg', ''); msg('audioMsg', '');
+    showBooks(false);
   });
 
   /* ───── 작업 화면 ───── */
   function enterMain() {
     show('mainView');
-    $('whoName').textContent = `${me.no}번 ${me.name}`;
+    window.scrollTo(0, 0);
+    $('bookName').textContent = bookTitle;
+    $('whoName').textContent = `${student.no}번 ${student.name}`;
     renderStatus();
     $('title').value = me.title || '';
     newArt = null; newAudio = null; removeAudio = false;
@@ -133,7 +204,7 @@
 
   function renderStatus() {
     const s = me.status || '미제출';
-    const label = { '미제출': '아직 제출 전', '검토중': '선생님 확인 중', '공개': '문집에 실렸어요', '숨김': '잠시 숨김' }[s] || s;
+    const label = STATUS_LABEL[s] || s;
     const b = $('whoStatus');
     b.className = 'badge ' + s;
     b.textContent = label;
@@ -141,9 +212,11 @@
 
   async function loadExisting(kind) {
     const box = kind === 'image' ? 'artPreview' : 'audioPreview';
+    const forBook = bookId;
     $(box).innerHTML = '<div class="hint">지금 올라가 있는 파일을 불러오는 중…</div>';
     try {
-      const f = await API.call('studentFile', { token, kind });
+      const f = await API.call('studentFile', { token, bookId: forBook, kind });
+      if (forBook !== bookId || !me) return; // 그새 다른 문집으로 옮겼으면 무시
       if ((kind === 'image' && newArt) || (kind === 'audio' && newAudio)) return; // 그새 새 파일을 골랐으면 무시
       const url = API.fileToUrl(f);
       $(box).innerHTML = kind === 'image'
@@ -159,6 +232,7 @@
         updateSaveBar();
       });
     } catch (e) {
+      if (forBook !== bookId) return;
       $(box).innerHTML = `<div class="hint">올라간 파일을 불러오지 못했어요. (${esc(e.message)})</div>`;
     }
   }
@@ -252,7 +326,8 @@
   $('title').addEventListener('input', updateSaveBar);
 
   function dirty() {
-    return !!(newArt || newAudio || removeAudio || ($('title').value.trim() !== (me?.title || '')));
+    if (!me) return false;
+    return !!(newArt || newAudio || removeAudio || ($('title').value.trim() !== (me.title || '')));
   }
 
   function updateSaveBar() {
@@ -280,7 +355,7 @@
     btn.disabled = true; btn.textContent = '올리는 중…';
     msg('saveMsg', '');
     try {
-      const body = { token, title: $('title').value.trim() };
+      const body = { token, bookId, title: $('title').value.trim() };
       if (newArt) body.image = { b64: await API.blobToBase64(newArt), mime: 'image/jpeg' };
       if (newAudio) body.audio = { b64: await API.blobToBase64(newAudio.blob), mime: newAudio.mime, ext: newAudio.ext };
       else if (removeAudio) body.removeAudio = true;
@@ -304,11 +379,11 @@
 
   /* ───── 비밀번호 바꾸기 ───── */
   const pwModal = $('pwModal');
-  $('pwBtn').addEventListener('click', () => {
+  document.querySelectorAll('.pw-open').forEach((b) => b.addEventListener('click', () => {
     $('pwForm').reset(); msg('pwMsg', '');
     pwModal.classList.remove('hidden');
     setTimeout(() => $('pwOld').focus(), 50);
-  });
+  }));
   $('pwClose').addEventListener('click', () => pwModal.classList.add('hidden'));
   pwModal.addEventListener('click', (e) => { if (e.target === pwModal) pwModal.classList.add('hidden'); });
   $('pwForm').addEventListener('submit', async (e) => {

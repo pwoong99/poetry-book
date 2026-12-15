@@ -7,14 +7,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/common.css?v=1.08">
+<link rel="stylesheet" href="css/common.css?v=1.1">
 <style>
   .wrap { max-width: 1040px; }
   .login-card { max-width: 420px; margin: 10vh auto 0; }
   .login-card h1 { font-family: var(--font-poem); text-align: center; margin: 0 0 18px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .share { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
   .share input { flex: 1; min-width: 240px; font-size: .95rem; background: var(--paper); }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .card-head h2 { margin: 0; }
   .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
   .stat { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; }
   .stat b { font-size: 1.2rem; margin-left: 4px; }
@@ -27,18 +28,58 @@
   td select { padding: 6px 8px; font-size: .95rem; width: auto; }
   td .title { font-family: var(--font-poem); font-weight: 700; }
   td .muted { color: var(--ink-soft); font-size: .88rem; }
-  td.pwc { white-space: nowrap; }
-  .pwv { font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-right: 6px; display: inline-block; min-width: 46px; }
-  .pw-edit input { font-size: 1.3rem; letter-spacing: 2px; }
   tr.none td { color: #a99e8e; }
   .table-wrap { overflow-x: auto; }
   .order-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
-  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } .hide-sm { display: none; } }
+  td.pwc { white-space: nowrap; }
+  .pwv { font-variant-numeric: tabular-nums; letter-spacing: 1px; margin-right: 6px; display: inline-block; min-width: 46px; }
+  .pw-edit input { font-size: 1.3rem; letter-spacing: 2px; }
+  .chk { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+  /* 문집 카드 */
+  .tbooks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .tbook {
+    display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px; width: 100%;
+    border: 1.5px solid var(--line); border-radius: 14px; background: var(--paper); cursor: pointer; font: inherit; color: inherit;
+  }
+  .tbook:hover { border-color: var(--accent); }
+  .tb-cover, .cover-prev {
+    position: relative; flex-shrink: 0; width: 74px; aspect-ratio: 3 / 4; border-radius: 3px 8px 8px 3px; overflow: hidden;
+    background: linear-gradient(150deg, var(--c1, #b5543c), var(--c2, #e7a77f)); display: grid; place-items: center; color: #fff; font-size: 1.3rem;
+    box-shadow: 0 4px 10px rgba(60,40,20,.2), inset 5px 0 6px -4px rgba(0,0,0,.35);
+  }
+  .tb-cover img, .cover-prev img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tb-info { flex: 1; min-width: 0; }
+  .tb-title { font-family: var(--font-poem); font-weight: 700; font-size: 1.15rem; margin-bottom: 6px; word-break: keep-all; }
+  .tb-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .badge.on { background: var(--green-soft); color: var(--green); }
+  .badge.off { background: var(--gray-soft); color: var(--ink-soft); }
+  .tb-count { font-size: .9rem; color: var(--ink-soft); }
+  .new-book { border-style: dashed; justify-content: center; min-height: 128px; color: var(--accent); font-weight: 700; font-size: 1.05rem; }
+
+  /* 문집 한 권 설정 */
+  .book-set { display: grid; grid-template-columns: 180px 1fr; gap: 22px; }
+  .book-set .cover-prev { width: 180px; font-size: 2rem; }
+  .switch-row { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 14px; }
+  .switch {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1.5px solid var(--line);
+    border-radius: 12px; cursor: pointer; background: #fff; user-select: none;
+  }
+  .switch input { display: none; }
+  .switch .knob { width: 42px; height: 24px; border-radius: 999px; background: #d8cfc0; position: relative; transition: background .15s; flex-shrink: 0; }
+  .switch .knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .switch input:checked + .knob { background: var(--green); }
+  .switch input:checked + .knob::after { left: 21px; }
+  .switch small { display: block; color: var(--ink-soft); font-size: .82rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (max-width: 700px) { .book-set { grid-template-columns: 1fr; } .hide-sm { display: none; } }
 </style>
 </head>
 <body>
 <div class="wrap">
 
+  <!-- 로그인 -->
   <section id="loginView" class="hidden">
     <div class="card login-card">
       <h1>선생님 화면</h1>
@@ -51,36 +92,99 @@
     </div>
   </section>
 
-  <section id="mainView" class="hidden">
+  <!-- 문집 목록 (처음) -->
+  <section id="homeView" class="hidden">
     <div class="app-head">
-      <div><h1>우리 반 문집 관리</h1><div class="sub">학생 제출 확인 · 공개 · 순서 · 공유 링크</div></div>
+      <div><h1>우리 반 문집 관리</h1><div class="sub">문집 만들기 · 제출 받기 · 공개 · 공유 링크</div></div>
       <div class="row">
         <a class="btn small ghost" href="index.html">처음 화면</a>
         <button class="btn small" id="refreshBtn">새로고침</button>
-        <button class="btn small ghost" id="logoutBtn">나가기</button>
+        <button class="btn small ghost logout">나가기</button>
       </div>
     </div>
 
     <div class="card">
-      <h2>문집 정보</h2>
-      <div class="grid2">
-        <label class="field"><span>문집 제목</span><input type="text" id="sTitle" maxlength="60" placeholder="아직 정하지 않았으면 비워 두세요"></label>
-        <label class="field"><span>학급 이름</span><input type="text" id="sClass" maxlength="30"></label>
+      <div class="card-head">
+        <h2>문집</h2>
+        <button class="btn small primary" id="newBookBtn">＋ 새 문집 만들기</button>
       </div>
-      <button class="btn primary small" id="saveSettingsBtn">저장</button>
-      <p class="hint">제목이 비어 있으면 표지에 '우리 반 문집'으로 보여요.</p>
+      <div class="tbooks" id="tbooks"></div>
+      <p class="hint">문집을 누르면 표지·제목을 바꾸고, 학생 제출을 열거나 닫고, 작품을 공개할 수 있어요.<br>
+        <b>제출 받는 중</b>인 문집은 학생 화면에 나타나서 언제든 글을 올리고 고칠 수 있어요.</p>
     </div>
 
     <div class="card">
-      <h2>학부모 공유 링크</h2>
+      <h2>학부모 공유 링크 (책장)</h2>
       <div class="share">
         <input type="text" id="shareUrl" readonly>
         <button class="btn small primary" id="copyBtn">복사</button>
-        <a class="btn small" id="openBtn" target="_blank" rel="noopener">문집 열기</a>
+        <a class="btn small" id="openBtn" target="_blank" rel="noopener">책장 열기</a>
       </div>
-      <p class="hint">'공개'로 바꾼 작품만 이 링크에서 보여요. 링크가 원치 않는 곳에 퍼졌다면
+      <p class="hint">이 링크 하나로 책장에 꽂힌 모든 문집을 볼 수 있어요. 링크가 원치 않는 곳에 퍼졌다면
         <button class="btn small ghost" id="newCodeBtn" style="min-height:30px;padding:2px 10px">새 링크 만들기</button>를 누르세요. 이전 링크는 바로 막혀요.</p>
+      <div class="row" style="margin-top:14px">
+        <label class="field" style="margin:0;flex:1;min-width:220px"><span>학급 이름 (책장·표지에 표시)</span><input type="text" id="sClass" maxlength="30"></label>
+        <button class="btn small" id="saveClassBtn" style="align-self:flex-end">저장</button>
+      </div>
       <p class="hint">학생 제출 화면: <a id="studentLink" target="_blank" rel="noopener"></a></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>학생 비밀번호</h2>
+        <label class="chk"><input type="checkbox" id="showPw"> 비밀번호 보기</label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>번호</th><th>이름</th><th>비밀번호</th></tr></thead>
+          <tbody id="pwBody"></tbody>
+        </table>
+      </div>
+      <p class="hint">학생 추가·삭제는 스프레드시트 '학생' 시트에서 해요. 학생도 자기 비밀번호를 바꿀 수 있어요.</p>
+    </div>
+  </section>
+
+  <!-- 문집 한 권 -->
+  <section id="bookView" class="hidden">
+    <div class="app-head">
+      <div>
+        <button class="btn small ghost" id="backBtn" style="margin-bottom:8px">‹ 문집 목록</button>
+        <h1 id="bvTitle"></h1>
+      </div>
+      <div class="row">
+        <button class="btn small" id="refreshBookBtn">새로고침</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>문집 설정</h2>
+      <div class="book-set">
+        <div>
+          <div class="cover-prev" id="coverPrev">❦</div>
+          <div class="row" style="margin-top:10px;gap:6px">
+            <label class="btn small" for="coverFile">표지 사진</label>
+            <button class="btn small ghost" id="coverRemove">지우기</button>
+          </div>
+          <input class="sr" type="file" id="coverFile" accept="image/*,application/pdf">
+        </div>
+        <div>
+          <label class="field"><span>문집 제목</span>
+            <div class="row"><input type="text" id="bTitle" maxlength="60" style="flex:1;min-width:200px">
+              <button class="btn small primary" id="bTitleSave">저장</button></div></label>
+          <div class="switch-row">
+            <label class="switch"><input type="checkbox" id="swOpen"><span class="knob"></span>
+              <span><b>학생 제출 받기</b><small>켜 두면 학생이 언제든 올리고 고칠 수 있어요</small></span></label>
+            <label class="switch"><input type="checkbox" id="swShow"><span class="knob"></span>
+              <span><b>책장에 보이기</b><small>끄면 학부모 책장에서 이 문집이 숨어요</small></span></label>
+          </div>
+          <div class="share">
+            <input type="text" id="bookUrl" readonly>
+            <button class="btn small" id="bookCopy">이 문집 링크 복사</button>
+            <a class="btn small" id="bookOpen" target="_blank" rel="noopener">문집 열기</a>
+          </div>
+          <div id="bookMsg"></div>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -90,12 +194,10 @@
         <button class="btn small green" id="publishAllBtn">확인 중인 작품 모두 공개</button>
         <button class="btn small" id="unpublishAllBtn">공개 중인 작품 모두 확인 중으로</button>
         <button class="btn small" id="resetOrderBtn">번호순으로 정렬</button>
-        <label class="row" style="gap:6px;margin-left:auto;cursor:pointer">
-          <input type="checkbox" id="showPw" style="width:18px;height:18px;accent-color:var(--accent)"> 비밀번호 보기</label>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>순서</th><th>번호</th><th>이름</th><th>비밀번호</th><th>글 제목</th><th>작품</th><th>낭독</th><th>상태</th><th class="hide-sm">제출 시각</th></tr></thead>
+          <thead><tr><th>순서</th><th>번호</th><th>이름</th><th>글 제목</th><th>작품</th><th>낭독</th><th>상태</th><th class="hide-sm">제출 시각</th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
@@ -104,8 +206,7 @@
         <button class="btn small primary" id="saveOrderBtn">순서 저장</button>
         <button class="btn small ghost" id="cancelOrderBtn">되돌리기</button>
       </div>
-      <p class="hint">학생이 다시 제출하면 '확인 중'으로 돌아가요. 확인한 뒤 다시 '공개'로 바꿔 주세요.<br>
-        학생 추가·삭제는 스프레드시트 '학생' 시트에서, 비밀번호는 이 표의 '변경'에서 바꿀 수 있어요.</p>
+      <p class="hint">학생이 다시 제출하면 '확인 중'으로 돌아가요. 확인한 뒤 다시 '공개'로 바꿔 주세요.</p>
     </div>
   </section>
 
@@ -113,6 +214,29 @@
   <div class="maker" id="maker"></div>
 </div>
 
+<!-- 새 문집 만들기 -->
+<div class="modal-bg hidden" id="newModal">
+  <div class="modal" style="max-width:520px">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px"><b style="font-size:1.15rem">새 문집 만들기</b>
+      <button class="btn small" id="newClose" type="button">닫기</button></div>
+    <form id="newForm">
+      <label class="field"><span>문집 제목</span><input type="text" id="nTitle" maxlength="60" placeholder="예) 겨울 이야기" required></label>
+      <div class="field"><span style="display:block;font-weight:700;margin-bottom:6px">표지 사진 (나중에 넣어도 돼요)</span>
+        <div class="row">
+          <div class="cover-prev" id="nCoverPrev" style="width:90px">❦</div>
+          <label class="btn small" for="nCoverFile">사진 고르기</label>
+        </div>
+        <input class="sr" type="file" id="nCoverFile" accept="image/*,application/pdf">
+      </div>
+      <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="nOpen" checked> 만들자마자 학생 제출 받기</label>
+      <label class="chk" style="margin-bottom:16px"><input type="checkbox" id="nShow" checked> 학부모 책장에 바로 보이기</label>
+      <button class="btn primary block" id="nCreate" type="submit">만들기</button>
+      <div id="newMsg"></div>
+    </form>
+  </div>
+</div>
+
+<!-- 미리보기·비밀번호 -->
 <div class="modal-bg hidden" id="modalBg">
   <div class="modal">
     <div class="row" style="justify-content:space-between;margin-bottom:12px"><b id="modalTitle"></b><button class="btn small" id="modalClose">닫기</button></div>
@@ -121,8 +245,10 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/config.js?v=1.08"></script>
-<script src="js/api.js?v=1.08"></script>
-<script src="js/teacher.js?v=1.08"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="js/config.js?v=1.1"></script>
+<script src="js/api.js?v=1.1"></script>
+<script src="js/media.js?v=1.1"></script>
+<script src="js/teacher.js?v=1.1"></script>
 </body>
 </html>

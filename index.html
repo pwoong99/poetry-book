@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/common.css?v=1.08">
-<link rel="stylesheet" href="css/viewer.css?v=1.08">
+<link rel="stylesheet" href="css/common.css?v=1.1">
+<link rel="stylesheet" href="css/viewer.css?v=1.1">
 </head>
 <body class="viewer">
 <section class="home hidden" id="home">
@@ -19,7 +19,7 @@
     <p class="home-sub">글·그림과 낭독으로 엮은 우리 반 문집</p>
     <div class="home-grid">
       <button class="home-btn book" id="homeBook">
-        <span class="hi">📖</span><b>문집 보기</b><small>작품을 넘기며 낭독 듣기</small>
+        <span class="hi">📖</span><b>문집 보기</b><small>책장에서 문집 골라 감상하기</small>
       </button>
       <a class="home-btn student" href="student.html">
         <span class="hi">✏️</span><b>내 글 올리기</b><small>학생: 글·작품과 낭독 제출</small>
@@ -38,9 +38,26 @@
     <div class="maker" id="homeMaker"></div>
   </div>
 </section>
+<section class="shelf hidden" id="shelf">
+  <div class="shelf-inner">
+    <header class="shelf-head">
+      <div>
+        <div class="shelf-deco">❦</div>
+        <h1 id="shelfClass">우리 반 책장</h1>
+        <p class="shelf-sub">읽고 싶은 문집의 표지를 눌러 보세요</p>
+      </div>
+      <a class="btn small ghost" href="index.html">처음 화면</a>
+    </header>
+    <div class="shelf-grid" id="shelfGrid"><div class="spinner" style="margin:40px auto"></div></div>
+    <div class="maker" id="shelfMaker"></div>
+  </div>
+</section>
 <div id="app">
   <header class="topbar">
-    <div class="tb-title" id="tbTitle">우리 반 문집</div>
+    <div class="tb-left">
+      <a class="tb-btn" id="shelfBtn" href="index.html">‹ 책장</a>
+      <div class="tb-title" id="tbTitle">우리 반 문집</div>
+    </div>
     <div class="tb-right">
       <span class="pagenum" id="pageNum"></span>
       <button class="tb-btn" id="tocBtn" aria-label="목차">목차</button>
@@ -82,9 +99,9 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/config.js?v=1.08"></script>
-<script src="js/api.js?v=1.08"></script>
-<script src="js/media.js?v=1.08"></script>
-<script src="js/viewer.js?v=1.08"></script>
+<script src="js/config.js?v=1.1"></script>
+<script src="js/api.js?v=1.1"></script>
+<script src="js/media.js?v=1.1"></script>
+<script src="js/viewer.js?v=1.1"></script>
 </body>
 </html>
