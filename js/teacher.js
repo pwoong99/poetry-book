@@ -16,7 +16,22 @@
   $('maker').textContent = `만든이 ${APP_CONFIG.MAKER} · ${APP_CONFIG.VERSION}`;
   const base = location.href.replace(/[^/]*([?#].*)?$/, '');
   $('studentLink').href = base + 'student.html';
-  $('studentLink').textContent = base + 'student.html';
+  $('studentUrl').value = base + 'student.html';
+  $('studentCopy').addEventListener('click', async () => { await copy(base + 'student.html'); toast('학생 제출 화면 주소를 복사했어요'); });
+
+  /* ───── 탭 (문집 · 공유 링크 · 학생) ───── */
+  const TAB_KEY = 'poetry-teacher-tab';
+  function setTab(name) {
+    document.querySelectorAll('.tab').forEach((t) => {
+      const on = t.dataset.tab === name;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', on);
+    });
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
+    try { sessionStorage.setItem(TAB_KEY, name); } catch (e) { /* 무시 */ }
+  }
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
+  setTab((() => { try { return sessionStorage.getItem(TAB_KEY); } catch (e) { return null; } })() || 'books');
 
   function show(view) {
     ['loginView', 'homeView', 'bookView', 'bootMsg'].forEach((v) => $(v).classList.toggle('hidden', v !== view));
@@ -123,6 +138,9 @@
     box.appendChild(add);
 
     renderPwTable();
+    const review = home.books.reduce((n, b) => n + b.review, 0);
+    const bt = document.querySelector('.tab[data-tab="books"]');
+    bt.innerHTML = `📚 문집${review ? `<span class="tab-n" title="확인 중인 작품">${review}</span>` : ''}`;
   }
 
   $('copyBtn').addEventListener('click', async () => { await copy(shelfUrl()); toast('책장 링크를 복사했어요'); });

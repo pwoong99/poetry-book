@@ -116,3 +116,8 @@ input[type=text]:focus, input[type=password]:focus, select:focus { border-color:
 .modal audio { width: 100%; }
 
 .maker { text-align: center; color: var(--ink-soft); font-size: .85rem; margin-top: 30px; }
+
+@media (max-width: 640px) {
+  .app-head { flex-wrap: wrap; }
+  .app-head h1 { font-size: 1.35rem; }
+}
