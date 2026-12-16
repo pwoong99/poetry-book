@@ -135,7 +135,40 @@
   }
   $('refreshBtn').addEventListener('click', () => { coverCache.clear(); loadHome().then(() => toast('새로 불러왔어요')).catch(fail); });
 
+  // 선생님이 '책장 열기'를 누르면 바로 보이도록, 가진 정보로 책장을 미리 채워 둠 (열리면 서버에서 다시 확인)
+  function primeShelf() {
+    try {
+      const data = {
+        className: home.settings.className,
+        books: home.books.filter((b) => b.show).map((b) => ({
+          id: b.id, title: b.title, hasCover: b.hasCover,
+          thumb: b.thumb ? { key: b.thumb.key } : null, count: b.published
+        }))
+      };
+      home.books.forEach((b) => b.thumb && API.thumbUrl(b.thumb)); // 그림도 보관
+      localStorage.setItem('pbs:' + home.settings.code, JSON.stringify(data));
+    } catch (e) { /* 무시 */ }
+  }
+
+  // 문집 한 권도 마찬가지로 미리 채워 둠 ('문집 열기')
+  function primeBook() {
+    try {
+      const b = cur.book;
+      const hb = home && home.books.find((x) => x.id === b.id);
+      const data = {
+        id: b.id, title: b.title, hasCover: b.hasCover,
+        thumb: hb && hb.thumb ? { key: hb.thumb.key } : null,
+        className: home ? home.settings.className : '',
+        pages: cur.works.filter((w) => w.status === '공개').map((w) => ({
+          no: w.no, name: w.name, title: w.title, hasImage: w.hasImage, pages: w.pages || 0, hasAudio: w.hasAudio
+        }))
+      };
+      if (b.show) localStorage.setItem(`pbi:${home.settings.code}:${b.id}`, JSON.stringify(data));
+    } catch (e) { /* 무시 */ }
+  }
+
   function renderHome() {
+    primeShelf();
     $('shareUrl').value = shelfUrl();
     $('openBtn').href = shelfUrl();
     $('sClass').value = home.settings.className;
@@ -389,6 +422,7 @@
   const STATUS_TEXT = { '검토중': '확인 중', '공개': '공개', '숨김': '숨김' };
 
   function renderTable() {
+    primeBook();
     const list = order.map(byNo).filter(Boolean);
     const cnt = (st) => list.filter((s) => s.status === st).length;
     $('stats').innerHTML = `

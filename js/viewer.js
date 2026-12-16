@@ -47,34 +47,61 @@
     showShelf();
   } else {
     $('shelfBtn').href = shelfUrl();
-    showLoadingCover();
+    // 1) 미리 받아 둔 문집 정보가 있으면 바로 펼침 (서버를 기다리지 않음)
+    const INFO_KEY = infoKey(bookId);
+    let shownInfo = '';
+    try { shownInfo = localStorage.getItem(INFO_KEY) || ''; } catch (e) { /* 무시 */ }
+    if (shownInfo) applyInfo(JSON.parse(shownInfo), true);
+    else showLoadingCover();
+    // 2) 서버에서 새 정보를 받아, 바뀌었으면 (아직 표지에 있을 때) 다시 그림
     API.call('bookInfo', { code, bookId, have: API.thumbKeys() })
       .then((data) => {
-        info = data;
         rememberCode();
-        thumbSrc = API.thumbUrl(info.thumb);
-        if (info.hasCover) coverUrl = API.call('bookCover', { code, bookId }).then(API.fileToUrl).catch(() => null);
-        const title = info.title || '우리 반 문집';
-        document.title = title;
-        $('tbTitle').textContent = title;
-        // 학생 한 명의 작품이 여러 쪽이면 쪽마다 한 장씩 (낭독은 그 학생 것 하나)
-        const poemPages = [];
-        info.pages.forEach((w) => {
-          const n = w.hasImage ? Math.max(1, Number(w.pages) || 1) : 1;
-          for (let k = 0; k < n; k++) poemPages.push({ type: 'poem', ...w, page: k, of: n });
-        });
-        pages = [{ type: 'cover' }]
-          .concat(poemPages)
-          .concat(poemPages.length ? [{ type: 'end' }] : []);
-        buildToc();
-        const m = location.hash.match(/^#p(\d+)$/);
-        const start = m ? Math.min(Number(m[1]), pages.length - 1) : 0;
-        goTo(start, 0);
+        const json = saveInfo(bookId, data);
+        if (json === shownInfo) return;
+        if (!shownInfo || idx === 0) applyInfo(JSON.parse(json), false);
       })
       .catch((e) => {
         forgetBadCode(e);
+        try { localStorage.removeItem(INFO_KEY); } catch (er) { /* 무시 */ }
         showMessageCover('문집을 열 수 없어요', e.message, true);
       });
+  }
+
+  function infoKey(id) { return 'pbi:' + code + ':' + id; }
+
+  // 문집 정보를 브라우저에 보관 (작은 표지 그림은 따로 보관) → 저장한 JSON 문자열을 돌려줌
+  function saveInfo(id, data) {
+    if (data.thumb) { API.thumbUrl(data.thumb); delete data.thumb.b64; }
+    const json = JSON.stringify(data);
+    try { localStorage.setItem(infoKey(id), json); } catch (e) { /* 무시 */ }
+    return json;
+  }
+
+  function applyInfo(data, fromCache) {
+    const first = !info;
+    info = data;
+    thumbSrc = API.thumbUrl(info.thumb);
+    if (info.hasCover && !coverUrl) coverUrl = API.call('bookCover', { code, bookId }).then(API.fileToUrl).catch(() => null);
+    const title = info.title || '우리 반 문집';
+    document.title = title;
+    $('tbTitle').textContent = title;
+    // 학생 한 명의 작품이 여러 쪽이면 쪽마다 한 장씩 (낭독은 그 학생 것 하나)
+    const poemPages = [];
+    info.pages.forEach((w) => {
+      const n = w.hasImage ? Math.max(1, Number(w.pages) || 1) : 1;
+      for (let k = 0; k < n; k++) poemPages.push({ type: 'poem', ...w, page: k, of: n });
+    });
+    pages = [{ type: 'cover' }]
+      .concat(poemPages)
+      .concat(poemPages.length ? [{ type: 'end' }] : []);
+    buildToc();
+    if (first) {
+      const m = location.hash.match(/^#p(\d+)$/);
+      goTo(m ? Math.min(Number(m[1]), pages.length - 1) : 0, 0);
+    } else {
+      goTo(Math.min(idx, pages.length - 1), 0, true); // 새 정보로 지금 장을 다시 그림
+    }
   }
 
   /* ───── 책장 (여러 권의 문집 표지) ───── */
@@ -101,12 +128,23 @@
       const json = JSON.stringify(data);
       try { localStorage.setItem(SHELF_KEY, json); } catch (e) { /* 무시 */ }
       if (json !== shown) renderShelf(data);
+      prefetchBooks(data.books);
     }).catch((e) => {
       forgetBadCode(e);
       try { localStorage.removeItem(SHELF_KEY); } catch (er) { /* 무시 */ }
       grid.innerHTML = `<div class="msg error">${esc(e.message)}</div>
         <div style="margin-top:14px"><a class="btn small" href="index.html">처음 화면으로</a></div>`;
     });
+  }
+
+  // 책장에 있는 문집 정보를 뒤에서 하나씩 미리 받아 둠 → 표지를 누르면 바로 펼쳐짐
+  async function prefetchBooks(books) {
+    for (const b of books) {
+      try {
+        if (localStorage.getItem(infoKey(b.id))) continue; // 이미 있으면 문집을 열 때 새로 확인
+        saveInfo(b.id, await API.call('bookInfo', { code, bookId: b.id, have: API.thumbKeys() }));
+      } catch (e) { /* 다음 문집으로 */ }
+    }
   }
 
   function renderShelf(data) {

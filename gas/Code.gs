@@ -99,8 +99,10 @@ function fillPasswords() {
 
 /* '문집'·'작품' 시트가 없으면 만들고, 예전 한 권짜리 자료를 1권으로 옮김 */
 function ensureSchema_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('schemaOk') === '1') return; // 이미 확인했으면 시트를 열지 않음
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (ss.getSheetByName(SHEET_BOOKS) && ss.getSheetByName(SHEET_WORKS)) return;
+  if (ss.getSheetByName(SHEET_BOOKS) && ss.getSheetByName(SHEET_WORKS)) { props.setProperty('schemaOk', '1'); return; }
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -138,6 +140,7 @@ function ensureSchema_() {
     hdr.setValues([hdr.getValues()[0].map(function (h) { return h ? String(h).replace(/\s*\(옮김\)$/, '') + ' (옮김)' : h; })]);
     SpreadsheetApp.flush();
   } finally {
+    if (ss.getSheetByName(SHEET_BOOKS) && ss.getSheetByName(SHEET_WORKS)) props.setProperty('schemaOk', '1');
     lock.releaseLock();
   }
 }
@@ -156,6 +159,7 @@ function doPost(e) {
     const fn = ACTIONS[req.action];
     if (!fn) throw new Error('알 수 없는 요청입니다.');
     out = { ok: true, data: fn(req) };
+    if (WRITE_ACTIONS.indexOf(req.action) >= 0) bumpDataVersion_();
   } catch (err) {
     out = { ok: false, error: (err && err.message) ? err.message : String(err) };
   }
@@ -166,39 +170,44 @@ function doPost(e) {
 const ACTIONS = {
   /* ───── 공개 책장·문집 (학부모) ───── */
   shelf: function (req) {
-    checkCode_(req.code);
-    const works = readWorks_();
-    const list = readBooks_().filter(function (b) { return b.show; }).sort(newestFirst_);
-    const thumbs = thumbsOf_(list, req.have);
-    const books = list.map(function (b) {
-      return {
-        id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbs[b.id] || null,
-        count: works.filter(function (w) { return w.book === b.id && isVisible_(w); }).length
-      };
-    });
-    return { className: readSettings_()[KEY.CLASS] || '', books: books };
+    const snap = shelfSnap_();
+    checkCodeWith_(snap.code, req.code);
+    const thumbs = thumbsOf_(snap.books.map(function (b) { return { id: b.id, cover: b.hasCover, thumb: b.thumbId }; }), req.have);
+    return {
+      className: snap.className,
+      books: snap.books.map(function (b) {
+        return { id: b.id, title: b.title, hasCover: b.hasCover, thumb: thumbs[b.id] || null, count: b.count };
+      })
+    };
   },
 
   bookInfo: function (req) {
-    checkCode_(req.code);
-    const b = visibleBook_(req.bookId);
-    const pages = readWorks_(b.id).filter(isVisible_).sort(byOrder_).map(function (w) {
-      return { no: w.no, name: w.name, title: w.title, hasImage: !!w.img, pages: w.imgs.length, hasAudio: !!w.audio };
-    });
-    return { id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbsOf_([b], req.have)[b.id] || null,
-      className: readSettings_()[KEY.CLASS] || '', pages: pages };
+    const b = bookSnap_(req.bookId);
+    checkCodeWith_(b.code, req.code);
+    if (b.hidden) throw new Error('볼 수 없는 문집이에요.');
+    return {
+      id: b.id, title: b.title, hasCover: b.hasCover,
+      thumb: thumbsOf_([{ id: b.id, cover: b.hasCover, thumb: b.thumbId }], req.have)[b.id] || null,
+      className: b.className,
+      pages: b.works.map(function (w) {
+        return { no: w.no, name: w.name, title: w.title, hasImage: w.imgs.length > 0, pages: w.imgs.length, hasAudio: !!w.audio };
+      })
+    };
   },
 
   bookCover: function (req) {
-    checkCode_(req.code);
-    return coverOf_(visibleBook_(req.bookId));
+    const b = bookSnap_(req.bookId);
+    checkCodeWith_(b.code, req.code);
+    if (b.hidden || !b.coverId) throw new Error('표지 사진이 없어요.');
+    return coverOf_({ cover: b.coverId });
   },
 
   bookFile: function (req) {
-    checkCode_(req.code);
-    const b = visibleBook_(req.bookId);
-    const w = findWork_(b.id, req.no);
-    if (!w || !isVisible_(w)) throw new Error('볼 수 없는 작품입니다.');
+    const b = bookSnap_(req.bookId);
+    checkCodeWith_(b.code, req.code);
+    if (b.hidden) throw new Error('볼 수 없는 문집이에요.');
+    const w = b.works.filter(function (x) { return x.no === String(req.no); })[0];
+    if (!w) throw new Error('볼 수 없는 작품입니다.');
     return fileOf_(w, req.kind, req.page);
   },
 
@@ -698,6 +707,70 @@ function studentByToken_(token) {
 function checkTeacher_(token) {
   if (!token || !CacheService.getScriptCache().get('t_' + token)) {
     throw new Error('로그인이 끝났어요. 다시 로그인해 주세요.');
+  }
+}
+
+/* ───────────────────────── 빠른 응답용 캐시 ─────────────────────────
+   책장·문집 정보를 만들어 캐시에 넣어 두고, 무언가 바뀌면(제출·공개·설정 등) 버전을 올려 새로 만듦.
+   시트를 직접 고친 경우에는 최대 10분 뒤에 반영돼요. */
+const WRITE_ACTIONS = ['studentSave', 'teacherCreateBook', 'teacherUpdateBook', 'teacherSetStatus',
+  'teacherSetOrder', 'teacherSaveSettings', 'teacherNewCode'];
+const SNAP_TTL = 600; // 10분
+
+function bumpDataVersion_() {
+  PropertiesService.getScriptProperties().setProperty('dataVer', String(Date.now()));
+}
+
+function cachedJson_(name, build) {
+  const ver = PropertiesService.getScriptProperties().getProperty('dataVer') || '0';
+  const key = name + '@' + ver;
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const v = build();
+  try { cache.put(key, JSON.stringify(v), SNAP_TTL); } catch (e) { /* 너무 크면 캐시 생략 */ }
+  return v;
+}
+
+// 책장 정보 (공유 코드 포함, 브라우저에는 코드를 보내지 않음)
+function shelfSnap_() {
+  return cachedJson_('shelf', function () {
+    ensureSchema_();
+    const s = readSettings_();
+    const works = readWorks_();
+    return {
+      code: s[KEY.CODE] || '',
+      className: s[KEY.CLASS] || '',
+      books: readBooks_().filter(function (b) { return b.show; }).sort(newestFirst_).map(function (b) {
+        return {
+          id: b.id, title: b.title, hasCover: !!b.cover, thumbId: b.cover ? b.thumb : '',
+          count: works.filter(function (w) { return w.book === b.id && isVisible_(w); }).length
+        };
+      })
+    };
+  });
+}
+
+// 문집 한 권 정보 (공개된 작품과 그 파일ID까지 — 파일ID는 서버 안에서만 씀)
+function bookSnap_(id) {
+  return cachedJson_('book_' + String(id), function () {
+    ensureSchema_();
+    const s = readSettings_();
+    const b = findBook_(id);
+    const base = { code: s[KEY.CODE] || '', className: s[KEY.CLASS] || '' };
+    if (!b || !b.show) { base.hidden = true; return base; }
+    base.id = b.id; base.title = b.title; base.hasCover = !!b.cover;
+    base.coverId = b.cover; base.thumbId = b.cover ? b.thumb : '';
+    base.works = readWorks_(b.id).filter(isVisible_).sort(byOrder_).map(function (w) {
+      return { no: w.no, name: w.name, title: w.title, imgs: w.imgs, audio: w.audio, audioMime: w.audioMime };
+    });
+    return base;
+  });
+}
+
+function checkCodeWith_(real, code) {
+  if (!real || String(code || '').trim() !== String(real).trim()) {
+    throw new Error('문집 링크가 올바르지 않아요. 선생님께 받은 링크를 다시 확인해 주세요.');
   }
 }
 
