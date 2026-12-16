@@ -9,7 +9,13 @@
   let student = null;      // { no, name }
   let bookId = '';
   let bookTitle = '';
-  let newArt = null;      // Blob (JPG)
+  let newArt = null;      // Blob (JPG) — 한 장 문집
+  let newArtKind = '';    // 'photo' | 'pdf'
+  let maxPages = 1;       // 이 문집에서 올릴 수 있는 쪽 수 (1이면 한 장 문집)
+  let pages = [];         // 여러 장 문집: [{ keep: 기존 쪽 번호, url } | { blob, url }]
+  let pagesKind = '';     // 'photo' | 'pdf'
+  let pagesDirty = false;
+  let pagesGen = 0;
   let newAudio = null;    // { blob, mime, ext }
   let removeAudio = false; // 올라간 낭독 지우기
   let recorder = null;
@@ -141,6 +147,7 @@
           <div class="sb-title">${esc(b.title)}</div>
           <span class="badge ${esc(m.status)}">${esc(STATUS_LABEL[m.status] || m.status)}</span>
           ${parts ? `<div class="sb-parts">${parts}</div>` : ''}
+          ${Number(b.maxPages) > 1 ? `<div class="sb-parts">여러 쪽 문집 · 최대 ${b.maxPages}쪽</div>` : ''}
         </div>
         <div class="sb-go">›</div>`;
       card.addEventListener('click', () => enterBook(b));
@@ -161,6 +168,7 @@
   function enterBook(b) {
     bookId = b.id;
     bookTitle = b.title;
+    maxPages = Number(b.maxPages) || 1;
     me = b.my;
     enterMain();
   }
@@ -180,9 +188,17 @@
     $('whoName').textContent = `${student.no}번 ${student.name}`;
     renderStatus();
     $('title').value = me.title || '';
-    newArt = null; newAudio = null; removeAudio = false;
-    $('artPreview').innerHTML = ''; $('audioPreview').innerHTML = '';
-    if (me.hasImage) loadExisting('image');
+    newArt = null; newArtKind = ''; newAudio = null; removeAudio = false;
+    $('artPreview').innerHTML = ''; $('audioPreview').innerHTML = ''; msg('artMsg', '');
+    const multi = maxPages > 1;
+    $('artSingle').classList.toggle('hidden', multi);
+    $('artMulti').classList.toggle('hidden', !multi);
+    if (multi) {
+      pages = []; pagesDirty = false;
+      pagesKind = me.artKind === 'PDF' ? 'pdf' : me.artKind === '사진' ? 'photo' : '';
+      renderPages();
+      if (me.pages) loadExistingPages();
+    } else if (me.hasImage) loadExisting('image');
     if (me.hasAudio) loadExisting('audio');
     if (!Media.canRecord()) {
       $('recBox').innerHTML = '<span class="hint">이 기기에서는 바로 녹음이 안 돼요. 아래에서 음성 파일을 골라 주세요.</span>';
@@ -194,7 +210,7 @@
   function renderProgress() {
     const items = [
       ['제목', 'secTitle', !!me.title, $('title').value.trim() !== (me.title || '')],
-      ['작품', 'secArt', me.hasImage, !!newArt],
+      [maxPages > 1 && me.pages ? `작품 ${me.pages}쪽` : '작품', 'secArt', me.hasImage, !!newArt || pagesDirty],
       ['낭독', 'secAudio', me.hasAudio && !removeAudio, !!newAudio || removeAudio],
     ];
     $('progress').innerHTML = items.map(([name, sec, done, changed]) => {
@@ -250,6 +266,7 @@
     try {
       const r = await Media.prepareArtwork(file);
       newArt = r.blob;
+      newArtKind = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name) ? 'pdf' : 'photo';
       const url = URL.createObjectURL(r.blob);
       $('artPreview').innerHTML = `<div class="hint" style="margin-bottom:8px">새로 올릴 작품</div><img src="${url}" alt="새 작품">`;
       msg('artMsg', r.pages > 1 ? `PDF가 ${r.pages}쪽이에요. 첫 쪽만 문집에 실려요.` : '', 'info');
@@ -257,6 +274,107 @@
       msg('artMsg', esc(err.message || '작품을 열지 못했어요.'), 'error');
     }
     updateSaveBar();
+  });
+
+  /* ───── 여러 장 문집: 사진 여러 장 또는 PDF 하나 ───── */
+  async function loadExistingPages() {
+    const my = ++pagesGen, forBook = bookId, n = me.pages;
+    pages = Array.from({ length: n }, (_, i) => ({ keep: i, url: '' }));
+    renderPages();
+    for (let i = 0; i < n; i++) {
+      try {
+        const f = await API.call('studentFile', { token, bookId: forBook, kind: 'image', page: i });
+        if (my !== pagesGen || forBook !== bookId) return; // 그새 바뀌었으면 그만
+        const p = pages.find((x) => x.keep === i);
+        if (p) { p.url = API.fileToUrl(f); renderPages(); }
+      } catch (e) { /* 한 쪽을 못 불러와도 계속 */ }
+    }
+  }
+
+  function renderPages() {
+    const box = $('pagesBox');
+    const kindTxt = pagesKind === 'pdf' ? 'PDF' : pagesKind === 'photo' ? '사진' : '';
+    $('multiHint').innerHTML = `이 문집은 <b>최대 ${maxPages}쪽</b>까지 올릴 수 있어요. 사진과 PDF 중 하나만 올릴 수 있어요.` +
+      (pages.length ? `<br>지금 <b>${pages.length}쪽</b>${kindTxt ? ` (${kindTxt})` : ''} · 화살표로 순서를 바꾸고 ✕로 뺄 수 있어요.` : '');
+    box.innerHTML = '';
+    pages.forEach((p, i) => {
+      const d = document.createElement('div');
+      d.className = 'pg' + (p.keep === undefined ? ' new' : '');
+      d.innerHTML = `<span class="pg-no">${i + 1}쪽</span>
+        <div class="pg-img">${p.url ? `<img src="${p.url}" alt="${i + 1}쪽">` : '<div class="spinner" style="width:24px;height:24px"></div>'}</div>
+        <div class="pg-tools">
+          <button type="button" data-l ${i === 0 ? 'disabled' : ''} aria-label="앞으로">◀</button>
+          <button type="button" class="del" data-x aria-label="빼기">✕</button>
+          <button type="button" data-r ${i === pages.length - 1 ? 'disabled' : ''} aria-label="뒤로">▶</button>
+        </div>`;
+      d.querySelector('[data-l]').addEventListener('click', () => movePage(i, -1));
+      d.querySelector('[data-r]').addEventListener('click', () => movePage(i, 1));
+      d.querySelector('[data-x]').addEventListener('click', () => {
+        if (!confirm(`${i + 1}쪽을 뺄까요?`)) return;
+        pages.splice(i, 1);
+        if (!pages.length) pagesKind = '';
+        changedPages();
+      });
+      box.appendChild(d);
+    });
+  }
+
+  function movePage(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= pages.length) return;
+    [pages[i], pages[j]] = [pages[j], pages[i]];
+    changedPages();
+  }
+
+  function changedPages() {
+    pagesGen++; // 불러오던 기존 쪽은 이제 그대로 둠
+    pagesDirty = true;
+    renderPages();
+    updateSaveBar();
+  }
+
+  $('photoFiles').addEventListener('change', async (e) => {
+    let files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    if (pagesKind === 'pdf' && pages.length) {
+      if (!confirm('지금 올린 PDF를 빼고 사진으로 바꿀까요? (사진과 PDF는 함께 올릴 수 없어요)')) return;
+      pages = [];
+    }
+    files.sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+    const room = maxPages - pages.length;
+    if (room <= 0) { msg('artMsg', `이미 ${maxPages}쪽이 다 찼어요. 빼고 다시 넣어 주세요.`, 'error'); return; }
+    const over = files.length > room;
+    files = files.slice(0, room);
+    pagesKind = 'photo';
+    try {
+      for (let k = 0; k < files.length; k++) {
+        msg('artMsg', `사진을 준비하는 중… ${k + 1}/${files.length}`);
+        const r = await Media.imageToJpeg(files[k]);
+        pages.push({ blob: r.blob, url: URL.createObjectURL(r.blob) });
+        changedPages();
+      }
+      msg('artMsg', over ? `최대 ${maxPages}쪽까지라서 앞의 ${files.length}장만 넣었어요.` : '', 'info');
+    } catch (err) {
+      msg('artMsg', esc(err.message || '사진을 열지 못했어요.'), 'error');
+    }
+  });
+
+  $('pdfFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (pages.length && !confirm(pagesKind === 'pdf' ? '지금 올린 PDF를 새 PDF로 바꿀까요?' : '지금 올린 사진을 빼고 PDF로 바꿀까요? (사진과 PDF는 함께 올릴 수 없어요)')) return;
+    try {
+      msg('artMsg', 'PDF를 여는 중…');
+      const r = await Media.pdfToJpegs(file, maxPages, (i, n) => msg('artMsg', `PDF를 그림으로 바꾸는 중… ${i}/${n}쪽`));
+      pages = r.blobs.map((b) => ({ blob: b, url: URL.createObjectURL(b) }));
+      pagesKind = 'pdf';
+      changedPages();
+      msg('artMsg', r.total > maxPages ? `PDF가 ${r.total}쪽이에요. 이 문집은 ${maxPages}쪽까지라서 앞의 ${maxPages}쪽만 넣었어요.` : '', 'info');
+    } catch (err) {
+      msg('artMsg', esc(err.message || 'PDF를 열지 못했어요.'), 'error');
+    }
   });
 
   // 녹음
@@ -331,18 +449,19 @@
 
   function dirty() {
     if (!me) return false;
-    return !!(newArt || newAudio || removeAudio || ($('title').value.trim() !== (me.title || '')));
+    return !!(newArt || pagesDirty || newAudio || removeAudio || ($('title').value.trim() !== (me.title || '')));
   }
 
   function updateSaveBar() {
     const parts = [];
     if ($('title').value.trim() !== (me.title || '')) parts.push('제목');
-    if (newArt) parts.push('작품');
+    if (newArt || pagesDirty) parts.push('작품');
     if (newAudio) parts.push('낭독');
     if (removeAudio) parts.push('낭독 지우기');
     const missing = [];
     if (!$('title').value.trim()) missing.push('제목');
-    if (!(me.hasImage || newArt)) missing.push('작품');
+    const hasArt = maxPages > 1 ? (pagesDirty ? pages.length > 0 : me.hasImage) : (me.hasImage || newArt);
+    if (!hasArt) missing.push('작품');
     if (!((me.hasAudio && !removeAudio) || newAudio)) missing.push('낭독');
     const later = missing.length && missing.length < 3 ? ` · ${missing.join(', ')}은(는) 나중에 올려도 돼요` : '';
     $('saveInfo').textContent = parts.length
@@ -360,12 +479,22 @@
     msg('saveMsg', '');
     try {
       const body = { token, bookId, title: $('title').value.trim() };
-      if (newArt) body.image = { b64: await API.blobToBase64(newArt), mime: 'image/jpeg' };
+      if (maxPages > 1 && pagesDirty) {
+        btn.textContent = `올리는 중… (${pages.length}쪽)`;
+        body.pages = await Promise.all(pages.map(async (p) =>
+          p.keep !== undefined ? { keep: p.keep } : { b64: await API.blobToBase64(p.blob), mime: 'image/jpeg' }));
+        body.artKind = pagesKind;
+      } else if (newArt) {
+        body.image = { b64: await API.blobToBase64(newArt), mime: 'image/jpeg' };
+        body.artKind = newArtKind;
+      }
       if (newAudio) body.audio = { b64: await API.blobToBase64(newAudio.blob), mime: newAudio.mime, ext: newAudio.ext };
       else if (removeAudio) body.removeAudio = true;
       me = await API.call('studentSave', body, { retries: 0 });
       const hadNewAudio = !!newAudio;
+      const hadPages = pagesDirty;
       newArt = null; newAudio = null; removeAudio = false;
+      if (hadPages) { pagesDirty = false; pages = []; renderPages(); if (me.pages) loadExistingPages(); }
       renderStatus();
       if (!me.hasAudio) $('audioPreview').innerHTML = '';
       else if (hadNewAudio) loadExisting('audio');

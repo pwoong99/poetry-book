@@ -25,7 +25,8 @@
   let coverUrl = null;      // Promise<url|null> (표지 사진 원본)
   let thumbSrc = null;      // 작은 표지 그림 (바로 보여 줄 것)
 
-  const imgCache = new Map();   // no -> Promise<url>
+  const imgCache = new Map();   // '번호:쪽' -> Promise<url>
+  let audioNo = null;           // 지금 플레이어에 올라간 낭독의 학생 번호 (같은 학생 쪽을 넘기면 계속 재생)
   const audCache = new Map();
 
   /* ───── 시작 ───── */
@@ -56,9 +57,15 @@
         const title = info.title || '우리 반 문집';
         document.title = title;
         $('tbTitle').textContent = title;
+        // 학생 한 명의 작품이 여러 쪽이면 쪽마다 한 장씩 (낭독은 그 학생 것 하나)
+        const poemPages = [];
+        info.pages.forEach((w) => {
+          const n = w.hasImage ? Math.max(1, Number(w.pages) || 1) : 1;
+          for (let k = 0; k < n; k++) poemPages.push({ type: 'poem', ...w, page: k, of: n });
+        });
         pages = [{ type: 'cover' }]
-          .concat(info.pages.map((p) => ({ type: 'poem', ...p })))
-          .concat(info.pages.length ? [{ type: 'end' }] : []);
+          .concat(poemPages)
+          .concat(poemPages.length ? [{ type: 'end' }] : []);
         buildToc();
         const m = location.hash.match(/^#p(\d+)$/);
         const start = m ? Math.min(Number(m[1]), pages.length - 1) : 0;
@@ -254,9 +261,10 @@
       return e;
     }
     // 작품 장
-    const caption = p.title
+    const pageTag = p.of > 1 ? `<span class="cp">${p.page + 1} / ${p.of}쪽</span>` : '';
+    const caption = (p.title
       ? `<span class="ct">${esc(p.title)}</span><span class="cn">${esc(p.name)}</span>`
-      : `<span class="ct">${esc(p.name)}</span>`;
+      : `<span class="ct">${esc(p.name)}</span>`) + pageTag;
     if (p.hasImage === false) {
       // 작품 없이 제목·낭독만 낸 작품: 종이 장에 제목과 이름
       return el('div', 'page', `
@@ -271,9 +279,9 @@
       <div class="art"><div class="loading"><div class="spinner"></div>작품을 불러오는 중…</div></div>
       <div class="caption">${caption}</div>`);
     const art = e.querySelector('.art');
-    getImage(p.no).then((url) => {
+    getImage(p.no, p.page).then((url) => {
       const img = new Image();
-      img.alt = `${p.name} 학생의 글${p.title ? ` 「${p.title}」` : ''}`;
+      img.alt = `${p.name} 학생의 글${p.title ? ` 「${p.title}」` : ''}${p.of > 1 ? ` ${p.page + 1}쪽` : ''}`;
       img.onload = () => img.classList.add('ready');
       img.src = url;
       art.innerHTML = '';
@@ -281,7 +289,7 @@
     }).catch((err) => {
       art.innerHTML = `<div class="page-error">작품을 불러오지 못했어요.<br><small>${esc(err.message)}</small><br>
         <button class="btn small" style="margin-top:10px">다시 시도</button></div>`;
-      art.querySelector('button').addEventListener('click', () => { imgCache.delete(p.no); goTo(i, 0, true); });
+      art.querySelector('button').addEventListener('click', () => { imgCache.delete(`${p.no}:${p.page}`); goTo(i, 0, true); });
     });
     return e;
   }
@@ -322,12 +330,13 @@
 
   function onShown() {
     const total = pages.length;
-    const poems = info.pages.length;
+    const poems = pages.filter((x) => x.type === 'poem').length;
     const p = pages[idx];
     pageNum.textContent = p.type === 'poem' ? `${idx} / ${poems}` : '';
     setNav(idx > 0, idx < total - 1);
     try { history.replaceState(null, '', `${bookUrl(bookId)}#p${idx}`); } catch (e) { /* 무시 */ }
-    document.querySelectorAll('.toc-list li').forEach((li) => li.classList.toggle('cur', Number(li.dataset.i) === idx));
+    const firstOf = p.type === 'poem' ? idx - (p.page || 0) : idx;
+    document.querySelectorAll('.toc-list li').forEach((li) => li.classList.toggle('cur', Number(li.dataset.i) === firstOf));
     setupAudio();
     preload();
   }
@@ -366,13 +375,14 @@
   });
 
   /* ───── 파일 불러오기 + 미리 불러오기 ───── */
-  function getImage(no) {
-    if (!imgCache.has(no)) {
-      const pr = API.call('bookFile', { code, bookId, no, kind: 'image' }).then(API.fileToUrl);
-      pr.catch(() => imgCache.delete(no));
-      imgCache.set(no, pr);
+  function getImage(no, page = 0) {
+    const key = `${no}:${page}`;
+    if (!imgCache.has(key)) {
+      const pr = API.call('bookFile', { code, bookId, no, kind: 'image', page }).then(API.fileToUrl);
+      pr.catch(() => imgCache.delete(key));
+      imgCache.set(key, pr);
     }
-    return imgCache.get(no);
+    return imgCache.get(key);
   }
   function getAudio(no) {
     if (!audCache.has(no)) {
@@ -390,16 +400,16 @@
     const cur = pages[idx];
     try {
       if (cur && cur.type === 'poem') {
-        if (cur.hasImage !== false) await getImage(cur.no).catch(() => {});
+        if (cur.hasImage !== false) await getImage(cur.no, cur.page).catch(() => {});
         if (cur.hasAudio) await getAudio(cur.no).catch(() => {});
       }
       for (const j of order) {
         if (my !== gen) return;
         const p = pages[j];
         if (!p || p.type !== 'poem') continue;
-        if (p.hasImage !== false) await getImage(p.no).catch(() => {});
+        if (p.hasImage !== false) await getImage(p.no, p.page).catch(() => {});
         if (my !== gen) return;
-        if (p.hasAudio && j === idx + 1) await getAudio(p.no).catch(() => {});
+        if (p.hasAudio && j === idx + 1 && p.no !== cur.no) await getAudio(p.no).catch(() => {});
       }
     } catch (e) { /* 미리 불러오기 실패는 무시 */ }
   }
@@ -431,6 +441,7 @@
     audio.pause();
     audio.removeAttribute('src');
     try { audio.load(); } catch (e) { /* 무시 */ }
+    audioNo = null;
     pName.textContent = label;
     playBtn.disabled = !enabled;
     playBtn.classList.remove('playing');
@@ -446,6 +457,11 @@
       return;
     }
     const label = p.title ? `${p.name} · ${p.title}` : p.name;
+    // 같은 학생의 다음 쪽으로 넘겼으면 낭독은 끊지 않고 그대로
+    if (p.hasAudio && audioNo === p.no && audio.src) {
+      pName.textContent = label;
+      return;
+    }
     if (!p.hasAudio) {
       resetPlayer(label + ' (낭독 없음)', false);
       if (autoNext.checked) advanceTimer = setTimeout(() => { if (my === gen) next(); }, 7000);
@@ -456,6 +472,7 @@
     getAudio(p.no).then((url) => {
       if (my !== gen) return;
       audio.src = url;
+      audioNo = p.no;
       playBtn.disabled = false;
       seek.disabled = false;
       pTime.textContent = '0:00';
@@ -492,8 +509,11 @@
   audio.addEventListener('ended', () => {
     playBtn.classList.remove('playing');
     if (autoNext.checked && idx < pages.length - 1) {
-      const my = gen;
-      advanceTimer = setTimeout(() => { if (my === gen) next(); }, 1500);
+      // 낭독이 끝나면 다음 학생의 첫 쪽으로 (지금 학생의 남은 쪽은 건너뜀)
+      const my = gen, no = pages[idx].no;
+      let j = idx + 1;
+      while (j < pages.length - 1 && pages[j].type === 'poem' && pages[j].no === no) j++;
+      advanceTimer = setTimeout(() => { if (my === gen) goTo(j, 1); }, 1500);
     }
   });
   seek.addEventListener('input', () => {
@@ -537,9 +557,9 @@
     const list = $('tocList');
     list.innerHTML = '';
     pages.forEach((p, i) => {
-      if (p.type !== 'poem') return;
+      if (p.type !== 'poem' || p.page > 0) return; // 학생마다 첫 쪽만
       const li = el('li', '', `<button><span class="tn">${i}</span><span class="tt">${esc(p.title || p.name)}</span>
-        <span class="tw">${esc(p.name)}</span>${p.hasAudio ? '<span class="ta">🔊</span>' : ''}</button>`);
+        <span class="tw">${esc(p.name)}${p.of > 1 ? ` · ${p.of}쪽` : ''}</span>${p.hasAudio ? '<span class="ta">🔊</span>' : ''}</button>`);
       li.dataset.i = i;
       li.querySelector('button').addEventListener('click', () => {
         closeToc();

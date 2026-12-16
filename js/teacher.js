@@ -153,6 +153,7 @@
           <div class="tb-badges">
             <span class="badge ${b.open ? 'on' : 'off'}">${b.open ? '제출 받는 중' : '제출 닫힘'}</span>
             <span class="badge ${b.show ? 'on' : 'off'}">${b.show ? '책장에 보임' : '책장에서 숨김'}</span>
+            <span class="badge">${Number(b.maxPages) > 1 ? `여러 장 · ${b.maxPages}쪽` : '한 장'}</span>
           </div>
           <div class="tb-count">제출 ${b.submitted}/${b.total} · 확인 중 ${b.review} · 공개 ${b.published}</div>
         </div>`;
@@ -194,8 +195,19 @@
 
   /* ───── 새 문집 만들기 ───── */
   let newCover = null;
+  // 쪽 수 고르는 칸 채우기 (2~20쪽)
+  for (let n = 2; n <= 20; n++) {
+    const o = document.createElement('option');
+    o.value = n; o.textContent = `여러 장 · 최대 ${n}쪽`;
+    $('bPages').appendChild(o);
+  }
+  document.querySelectorAll('input[name="nPages"]').forEach((r) => r.addEventListener('change', () => {
+    $('nMaxRow').classList.toggle('hidden', document.querySelector('input[name="nPages"]:checked').value !== 'many');
+  }));
+
   function openNewModal() {
     $('newForm').reset();
+    $('nMaxRow').classList.add('hidden');
     newCover = null;
     $('nCoverPrev').innerHTML = '❦';
     $('newMsg').innerHTML = '';
@@ -218,7 +230,9 @@
     if (!title) return;
     const btn = $('nCreate'); btn.disabled = true; btn.textContent = '만드는 중…';
     try {
-      const body = { token, title, open: $('nOpen').checked, show: $('nShow').checked };
+      const many = document.querySelector('input[name="nPages"]:checked').value === 'many';
+      const maxPages = many ? Math.max(2, Math.min(20, Number($('nMax').value) || 10)) : 1;
+      const body = { token, title, open: $('nOpen').checked, show: $('nShow').checked, maxPages };
       if (newCover) Object.assign(body, await coverPayload(newCover));
       const r = await API.call('teacherCreateBook', body, { retries: 0 });
       $('newModal').classList.add('hidden');
@@ -301,6 +315,7 @@
     $('bvTitle').textContent = b.title;
     $('bTitle').value = b.title;
     $('swOpen').checked = b.open;
+    $('bPages').value = String(Number(b.maxPages) || 1);
     $('swShow').checked = b.show;
     $('bookUrl').value = bookUrl(b.id);
     $('bookOpen').href = bookUrl(b.id);
@@ -322,6 +337,16 @@
     const t = $('bTitle').value.trim();
     if (!t) { toast('문집 제목을 써 주세요'); return; }
     if (await updateBook({ title: t }, '제목을 바꿨어요')) { cur.book.title = t; renderBook(); }
+  });
+  $('bPages').addEventListener('change', async (e) => {
+    const v = Number(e.target.value) || 1;
+    const before = Number(cur.book.maxPages) || 1;
+    const fewer = cur.works.filter((w) => (w.pages || 0) > v).length;
+    if (fewer && !confirm(`이미 ${v}쪽보다 많이 올린 학생이 ${fewer}명 있어요. 올린 쪽은 그대로 두고, 다음에 고칠 때부터 ${v}쪽까지만 올릴 수 있어요. 바꿀까요?`)) {
+      e.target.value = String(before); return;
+    }
+    if (await updateBook({ maxPages: v }, v > 1 ? `학생 한 명이 ${v}쪽까지 올릴 수 있어요` : '한 장만 받도록 바꿨어요')) cur.book.maxPages = v;
+    else e.target.value = String(before);
   });
   $('swOpen').addEventListener('change', async (e) => {
     const v = e.target.checked;
@@ -384,7 +409,7 @@
         <td>${esc(s.no)}</td>
         <td>${esc(s.name)}</td>
         <td><span class="title">${esc(s.title) || '<span class="muted">-</span>'}</span></td>
-        <td>${s.hasImage ? '<button class="btn small" data-img>보기</button>' : '<span class="muted">없음</span>'}</td>
+        <td>${s.hasImage ? `<button class="btn small" data-img>보기${s.pages > 1 ? ` · ${s.pages}쪽` : ''}</button>` : '<span class="muted">없음</span>'}</td>
         <td>${s.hasAudio ? '<button class="btn small" data-aud>듣기</button>' : '<span class="muted">없음</span>'}</td>
         <td>${s.status !== '미제출'
           ? `<select data-status>${['검토중', '공개', '숨김'].map((v) => `<option value="${v}" ${s.status === v ? 'selected' : ''}>${STATUS_TEXT[v]}</option>`).join('')}</select>`
@@ -463,6 +488,18 @@
   async function preview(s, kind) {
     openModal(`${s.no}번 ${s.name} · ${s.title || '제목 없음'}`, '<div class="spinner" style="margin:30px auto"></div>');
     try {
+      if (kind === 'image' && s.pages > 1) {
+        const box = document.createElement('div');
+        box.className = 'pv-pages';
+        $('modalBody').innerHTML = `<div class="hint" style="margin:0 0 10px">${s.artKind ? s.artKind + ' · ' : ''}${s.pages}쪽</div>`;
+        $('modalBody').appendChild(box);
+        for (let i = 0; i < s.pages; i++) {
+          const f = await API.call('teacherFile', { token, bookId: cur.book.id, no: s.no, kind, page: i });
+          if ($('modalBg').classList.contains('hidden')) return; // 창을 닫았으면 그만
+          box.insertAdjacentHTML('beforeend', `<div class="pv-label">${i + 1}쪽</div><img src="${API.fileToUrl(f)}" alt="${i + 1}쪽">`);
+        }
+        return;
+      }
       const f = await API.call('teacherFile', { token, bookId: cur.book.id, no: s.no, kind });
       const url = API.fileToUrl(f);
       $('modalBody').innerHTML = kind === 'image' ? `<img src="${url}" alt="작품">` : `<audio controls autoplay src="${url}"></audio>`;

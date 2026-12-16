@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/common.css?v=1.12">
+<link rel="stylesheet" href="css/common.css?v=1.2">
 <style>
   .wrap { max-width: 1040px; }
   .login-card { max-width: 420px; margin: 10vh auto 0; }
@@ -85,6 +85,14 @@
   .tab .tab-n { display: inline-block; min-width: 22px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-size: .82rem; }
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg label { display: block; cursor: pointer; }
+  .seg input { display: none; }
+  .seg span { display: block; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; height: 100%; }
+  .seg small { display: block; color: var(--ink-soft); font-size: .82rem; margin-top: 2px; }
+  .seg input:checked + span { border-color: var(--accent); background: var(--accent-soft); }
+  .pv-pages img { margin-bottom: 14px; }
+  .pv-label { font-size: .85rem; color: var(--ink-soft); margin: 4px 0; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (max-width: 700px) { .book-set { grid-template-columns: 1fr; } .hide-sm { display: none; } }
 </style>
@@ -204,6 +212,13 @@
           <label class="field"><span>문집 제목</span>
             <div class="row"><input type="text" id="bTitle" maxlength="60" style="flex:1;min-width:200px">
               <button class="btn small primary" id="bTitleSave">저장</button></div></label>
+          <label class="field"><span>학생 한 명이 올릴 작품</span>
+            <div class="row">
+              <select id="bPages" style="width:auto">
+                <option value="1">한 장 (시화·그림)</option>
+              </select>
+              <span class="hint" style="margin:0">여러 장이면 학생은 사진 여러 장 또는 PDF 하나를 올려요</span>
+            </div></label>
           <div class="switch-row">
             <label class="switch"><input type="checkbox" id="swOpen"><span class="knob"></span>
               <span><b>학생 제출 받기</b><small>켜 두면 학생이 언제든 올리고 고칠 수 있어요</small></span></label>
@@ -261,6 +276,13 @@
         </div>
         <input class="sr" type="file" id="nCoverFile" accept="image/*,application/pdf">
       </div>
+      <div class="field"><span style="display:block;font-weight:700;margin-bottom:6px">학생 한 명이 올릴 작품</span>
+        <div class="seg">
+          <label><input type="radio" name="nPages" value="1" checked><span><b>한 장</b><small>시화·그림 한 장 (사진 또는 PDF 첫 쪽)</small></span></label>
+          <label><input type="radio" name="nPages" value="many"><span><b>여러 장</b><small>이야기처럼 여러 쪽 (사진 여러 장 또는 PDF 하나)</small></span></label>
+        </div>
+        <div class="row hidden" id="nMaxRow" style="margin-top:8px">최대 <input type="number" id="nMax" min="2" max="20" value="10" style="width:80px;padding:8px"> 쪽</div>
+      </div>
       <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="nOpen" checked> 만들자마자 학생 제출 받기</label>
       <label class="chk" style="margin-bottom:16px"><input type="checkbox" id="nShow" checked> 학부모 책장에 바로 보이기</label>
       <button class="btn primary block" id="nCreate" type="submit">만들기</button>
@@ -279,9 +301,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-<script src="js/config.js?v=1.12"></script>
-<script src="js/api.js?v=1.12"></script>
-<script src="js/media.js?v=1.12"></script>
-<script src="js/teacher.js?v=1.12"></script>
+<script src="js/config.js?v=1.2"></script>
+<script src="js/api.js?v=1.2"></script>
+<script src="js/media.js?v=1.2"></script>
+<script src="js/teacher.js?v=1.2"></script>
 </body>
 </html>

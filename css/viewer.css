@@ -283,3 +283,6 @@ body.shelf-mode { overflow: auto; height: auto; }
 .cover-band .btn { margin-top: 12px; padding: 10px 26px; font-size: 1.05rem; }
 .cover-band .note { margin-top: 6px; }
 @media (max-width: 640px) { .cover-band { padding-bottom: 64px; } }
+
+/* 여러 쪽 작품의 쪽 표시 */
+.caption .cp { margin-left: 10px; font-family: var(--font-ui); font-size: .85rem; color: var(--ink-soft); background: var(--paper-2); padding: 2px 10px; border-radius: 999px; }

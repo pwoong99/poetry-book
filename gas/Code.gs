@@ -23,11 +23,14 @@ const SCOL = { NO: 0, NAME: 1, ID: 2, PW: 3 };
 // 예전 버전에서 학생 시트 E~K에 있던 작품 정보 (자동 옮기기용)
 const LEGACY = { TITLE: 4, IMG: 5, AUDIO: 6, AUDIO_MIME: 7, STATUS: 8, UPDATED: 9, ORDER: 10 };
 
-const B_HEADERS = ['문집ID', '제목', '표지 파일ID', '제출', '책장', '폴더ID', '만든 날짜', '표지 작은그림ID'];
-const BCOL = { ID: 0, TITLE: 1, COVER: 2, OPEN: 3, SHOW: 4, FOLDER: 5, CREATED: 6, THUMB: 7 };
+const B_HEADERS = ['문집ID', '제목', '표지 파일ID', '제출', '책장', '폴더ID', '만든 날짜', '표지 작은그림ID', '쪽 수'];
+const BCOL = { ID: 0, TITLE: 1, COVER: 2, OPEN: 3, SHOW: 4, FOLDER: 5, CREATED: 6, THUMB: 7, PAGES: 8 };
 
-const W_HEADERS = ['문집ID', '번호', '이름', '글 제목', '작품 파일ID', '낭독 파일ID', '음성 형식', '상태', '제출 시각', '순서'];
-const WCOL = { BOOK: 0, NO: 1, NAME: 2, TITLE: 3, IMG: 4, AUDIO: 5, AUDIO_MIME: 6, STATUS: 7, UPDATED: 8, ORDER: 9 };
+// 작품 파일ID 칸에는 여러 쪽이면 파일ID를 쉼표로 이어 순서대로 저장
+const W_HEADERS = ['문집ID', '번호', '이름', '글 제목', '작품 파일ID', '낭독 파일ID', '음성 형식', '상태', '제출 시각', '순서', '작품 형식'];
+const WCOL = { BOOK: 0, NO: 1, NAME: 2, TITLE: 3, IMG: 4, AUDIO: 5, AUDIO_MIME: 6, STATUS: 7, UPDATED: 8, ORDER: 9, KIND: 10 };
+
+const MAX_PAGES_LIMIT = 20; // 문집 한 권에서 학생 한 명이 올릴 수 있는 쪽 수의 최댓값
 
 const STATUS = { NONE: '미제출', REVIEW: '검토중', PUBLIC: '공개', HIDDEN: '숨김' };
 const OPEN = { YES: '열림', NO: '닫힘' };
@@ -104,12 +107,12 @@ function ensureSchema_() {
     if (ss.getSheetByName(SHEET_BOOKS) && ss.getSheetByName(SHEET_WORKS)) return;
 
     const ws = ss.getSheetByName(SHEET_WORKS) || ss.insertSheet(SHEET_WORKS);
-    ws.getRange('A:I').setNumberFormat('@');
+    ws.getRange('A:K').setNumberFormat('@');
     ws.getRange(1, 1, 1, W_HEADERS.length).setValues([W_HEADERS]).setFontWeight('bold').setBackground('#f3e8d2');
     ws.setFrozenRows(1);
 
     const bs = ss.getSheetByName(SHEET_BOOKS) || ss.insertSheet(SHEET_BOOKS);
-    bs.getRange('A:H').setNumberFormat('@');
+    bs.getRange('A:I').setNumberFormat('@');
     bs.getRange(1, 1, 1, B_HEADERS.length).setValues([B_HEADERS]).setFontWeight('bold').setBackground('#f3e8d2');
     bs.setFrozenRows(1);
     bs.setColumnWidth(2, 200);
@@ -180,7 +183,7 @@ const ACTIONS = {
     checkCode_(req.code);
     const b = visibleBook_(req.bookId);
     const pages = readWorks_(b.id).filter(isVisible_).sort(byOrder_).map(function (w) {
-      return { no: w.no, name: w.name, title: w.title, hasImage: !!w.img, hasAudio: !!w.audio };
+      return { no: w.no, name: w.name, title: w.title, hasImage: !!w.img, pages: w.imgs.length, hasAudio: !!w.audio };
     });
     return { id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbsOf_([b], req.have)[b.id] || null,
       className: readSettings_()[KEY.CLASS] || '', pages: pages };
@@ -196,7 +199,7 @@ const ACTIONS = {
     const b = visibleBook_(req.bookId);
     const w = findWork_(b.id, req.no);
     if (!w || !isVisible_(w)) throw new Error('볼 수 없는 작품입니다.');
-    return fileOf_(w, req.kind);
+    return fileOf_(w, req.kind, req.page);
   },
 
   /* ───── 학생 ───── */
@@ -240,7 +243,7 @@ const ACTIONS = {
     const thumbs = thumbsOf_(list, req.have);
     return list.map(function (b) {
       const w = works.filter(function (x) { return x.book === b.id && x.no === st.no; })[0];
-      return { id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbs[b.id] || null, my: publicWork_(w, st) };
+      return { id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbs[b.id] || null, maxPages: b.maxPages, my: publicWork_(w, st) };
     });
   },
 
@@ -252,7 +255,7 @@ const ACTIONS = {
   studentWork: function (req) {
     const st = studentByToken_(req.token);
     const b = openBook_(req.bookId);
-    return { book: { id: b.id, title: b.title }, work: publicWork_(findWork_(b.id, st.no), st) };
+    return { book: { id: b.id, title: b.title, maxPages: b.maxPages }, work: publicWork_(findWork_(b.id, st.no), st) };
   },
 
   studentFile: function (req) {
@@ -260,7 +263,7 @@ const ACTIONS = {
     const b = openBook_(req.bookId);
     const w = findWork_(b.id, st.no);
     if (!w) throw new Error('올린 파일이 없어요.');
-    return fileOf_(w, req.kind);
+    return fileOf_(w, req.kind, req.page);
   },
 
   studentSave: function (req) {
@@ -271,16 +274,34 @@ const ACTIONS = {
       const b = openBook_(req.bookId);
       const folder = bookFolder_(b);
       const ws = workSheet_();
+      ensureWorkHeader_();
       const row = ensureWorkRow_(b.id, st);
       const w = findWork_(b.id, st.no);
       const base = pad2_(st.no) + '_' + st.name;
 
       ws.getRange(row, WCOL.NAME + 1).setValue(st.name);
       if (typeof req.title === 'string') ws.getRange(row, WCOL.TITLE + 1).setValue(req.title.trim().slice(0, 60));
-      if (req.image && req.image.b64) {
+      if (Array.isArray(req.pages)) {
+        // 여러 쪽: [{keep: 기존 쪽 번호} | {b64}] 순서대로
+        if (req.pages.length > b.maxPages) throw new Error('이 문집은 ' + b.maxPages + '쪽까지만 올릴 수 있어요.');
+        const old = w.imgs;
+        const ids = [];
+        req.pages.forEach(function (p, i) {
+          if (p && typeof p.keep === 'number' && old[p.keep]) { ids.push(old[p.keep]); return; }
+          if (p && p.b64) {
+            const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(p.b64), p.mime || 'image/jpeg', base + '_작품_' + pad2_(i + 1) + '.jpg'));
+            ids.push(f.getId());
+          }
+        });
+        old.forEach(function (id) { if (ids.indexOf(id) < 0) trashQuietly_(id); });
+        ws.getRange(row, WCOL.IMG + 1).setValue(ids.join(','));
+        ws.getRange(row, WCOL.KIND + 1).setValue(ids.length ? (req.artKind === 'pdf' ? 'PDF' : '사진') : '');
+      } else if (req.image && req.image.b64) {
+        // 한 장
         const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(req.image.b64), req.image.mime || 'image/jpeg', base + '_작품.jpg'));
-        trashQuietly_(w.img);
+        w.imgs.forEach(trashQuietly_);
         ws.getRange(row, WCOL.IMG + 1).setValue(f.getId());
+        ws.getRange(row, WCOL.KIND + 1).setValue(req.artKind === 'pdf' ? 'PDF' : '사진');
       }
       if (req.audio && req.audio.b64) {
         const mime = req.audio.mime || 'audio/mpeg';
@@ -322,7 +343,7 @@ const ACTIONS = {
         const ws = works.filter(function (w) { return w.book === b.id && hasWork_(w); });
         return {
           id: b.id, title: b.title, hasCover: !!b.cover, thumb: thumbs[b.id] || null,
-          open: b.open, show: b.show, created: b.created,
+          open: b.open, show: b.show, created: b.created, maxPages: b.maxPages,
           total: students.length,
           submitted: ws.length,
           review: ws.filter(function (w) { return w.status === STATUS.REVIEW; }).length,
@@ -346,7 +367,7 @@ const ACTIONS = {
       o.order = w ? w.order : 0;
       return o;
     }).sort(byOrder_);
-    return { book: { id: b.id, title: b.title, hasCover: !!b.cover, open: b.open, show: b.show, created: b.created }, works: list };
+    return { book: { id: b.id, title: b.title, hasCover: !!b.cover, open: b.open, show: b.show, created: b.created, maxPages: b.maxPages }, works: list };
   },
 
   teacherCreateBook: function (req) {
@@ -360,7 +381,8 @@ const ACTIONS = {
       const id = 'b' + (max + 1);
       const root = DriveApp.getFolderById(readSettings_()[KEY.FOLDER]);
       const folder = root.createFolder(id + ' ' + title);
-      bookSheet_().appendRow([id, title, '', req.open === false ? OPEN.NO : OPEN.YES, req.show === false ? SHOW.NO : SHOW.YES, folder.getId(), today_()]);
+      ensureBookHeader_(BCOL.PAGES);
+      bookSheet_().appendRow([id, title, '', req.open === false ? OPEN.NO : OPEN.YES, req.show === false ? SHOW.NO : SHOW.YES, folder.getId(), today_(), '', String(clampPages_(req.maxPages))]);
       SpreadsheetApp.flush();
       if (req.cover && req.cover.b64) setCover_(findBook_(id), req.cover, req.thumb);
       return { id: id };
@@ -381,6 +403,10 @@ const ACTIONS = {
     }
     if (typeof req.open === 'boolean') bs.getRange(b.row, BCOL.OPEN + 1).setValue(req.open ? OPEN.YES : OPEN.NO);
     if (typeof req.show === 'boolean') bs.getRange(b.row, BCOL.SHOW + 1).setValue(req.show ? SHOW.YES : SHOW.NO);
+    if (req.maxPages !== undefined) {
+      ensureBookHeader_(BCOL.PAGES);
+      bs.getRange(b.row, BCOL.PAGES + 1).setNumberFormat('@').setValue(String(clampPages_(req.maxPages)));
+    }
     if (req.cover && req.cover.b64) setCover_(b, req.cover, req.thumb);
     else if (req.thumb && req.thumb.b64 && b.cover) setThumb_(b, req.thumb); // 예전 표지에 작은 그림만 채우기
     else if (req.removeCover) {
@@ -404,7 +430,7 @@ const ACTIONS = {
     checkTeacher_(req.token);
     const w = findWork_(req.bookId, req.no);
     if (!w) throw new Error('작품을 찾을 수 없어요.');
-    return fileOf_(w, req.kind);
+    return fileOf_(w, req.kind, req.page);
   },
 
   teacherSetStatus: function (req) {
@@ -497,7 +523,8 @@ function readBooks_() {
       show: String(r[BCOL.SHOW]).trim() !== SHOW.NO,
       folder: String(r[BCOL.FOLDER]).trim(),
       created: String(r[BCOL.CREATED]).trim(),
-      thumb: String(r[BCOL.THUMB] || '').trim()
+      thumb: String(r[BCOL.THUMB] || '').trim(),
+      maxPages: clampPages_(r[BCOL.PAGES])
     });
   });
   return out;
@@ -529,6 +556,8 @@ function readWorks_(bookId) {
       row: i + 2, book: book, no: no, name: String(r[WCOL.NAME]).trim(),
       title: String(r[WCOL.TITLE]).trim(),
       img: String(r[WCOL.IMG]).trim(),
+      imgs: String(r[WCOL.IMG]).split(',').map(function (x) { return x.trim(); }).filter(String),
+      kind: String(r[WCOL.KIND] || '').trim(),
       audio: String(r[WCOL.AUDIO]).trim(),
       audioMime: String(r[WCOL.AUDIO_MIME]).trim(),
       status: String(r[WCOL.STATUS]).trim() || STATUS.NONE,
@@ -547,7 +576,7 @@ function ensureWorkRow_(bookId, st) {
   const w = findWork_(bookId, st.no);
   if (w) return w.row;
   const ws = workSheet_();
-  ws.appendRow([bookId, st.no, st.name, '', '', '', '', STATUS.NONE, '', '']);
+  ws.appendRow([bookId, st.no, st.name, '', '', '', '', STATUS.NONE, '', '', '']);
   return ws.getLastRow();
 }
 
@@ -578,14 +607,16 @@ function publicWork_(w, st) {
     name: st.name,
     title: w ? w.title : '',
     hasImage: !!(w && w.img),
+    pages: w ? w.imgs.length : 0,
+    artKind: w ? w.kind : '',
     hasAudio: !!(w && w.audio),
     status: hasWork_(w) ? (w.status === STATUS.NONE ? STATUS.REVIEW : w.status) : STATUS.NONE,
     updated: w ? w.updated : ''
   };
 }
 
-function fileOf_(w, kind) {
-  const id = kind === 'audio' ? w.audio : w.img;
+function fileOf_(w, kind, page) {
+  const id = kind === 'audio' ? w.audio : w.imgs[Number(page) || 0];
   if (!id) throw new Error(kind === 'audio' ? '낭독 음성이 없어요.' : '작품이 없어요.');
   const blob = DriveApp.getFileById(id).getBlob();
   return {
@@ -624,9 +655,7 @@ function setCover_(b, cover, thumb) {
 /* 책장용 작은 표지 그림 (가로 400px 안팎) — 드라이브에 저장하고 캐시에도 넣어 둠 */
 function setThumb_(b, thumb) {
   const bs = bookSheet_();
-  if (!String(bs.getRange(1, BCOL.THUMB + 1).getValue())) {
-    bs.getRange(1, BCOL.THUMB + 1).setValue(B_HEADERS[BCOL.THUMB]).setFontWeight('bold').setBackground('#f3e8d2');
-  }
+  ensureBookHeader_(BCOL.THUMB);
   const f = bookFolder_(b).createFile(Utilities.newBlob(Utilities.base64Decode(thumb.b64), 'image/jpeg', '표지_작은그림.jpg'));
   trashQuietly_(b.thumb);
   bs.getRange(b.row, BCOL.THUMB + 1).setNumberFormat('@').setValue(f.getId());
@@ -725,6 +754,27 @@ function pad2_(n) {
 
 function now_() {
   return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+}
+
+// 쪽 수: 비어 있으면 1(한 장), 1~MAX_PAGES_LIMIT
+function clampPages_(v) {
+  const n = Math.floor(Number(v) || 1);
+  return Math.max(1, Math.min(MAX_PAGES_LIMIT, n));
+}
+
+// 예전에 만든 시트에 새 칸 머리글이 없으면 채움
+function ensureBookHeader_(col) {
+  const bs = bookSheet_();
+  if (!String(bs.getRange(1, col + 1).getValue())) {
+    bs.getRange(1, col + 1).setValue(B_HEADERS[col]).setFontWeight('bold').setBackground('#f3e8d2');
+  }
+}
+
+function ensureWorkHeader_() {
+  const ws = workSheet_();
+  if (!String(ws.getRange(1, WCOL.KIND + 1).getValue())) {
+    ws.getRange(1, WCOL.KIND + 1).setValue(W_HEADERS[WCOL.KIND]).setFontWeight('bold').setBackground('#f3e8d2');
+  }
 }
 
 function today_() {

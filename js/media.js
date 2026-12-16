@@ -36,11 +36,18 @@ const Media = (() => {
     return { blob: await canvasToJpeg(c), pages: 1 };
   }
 
-  async function pdfToJpeg(file) {
+  async function openPdf(file) {
     if (!window.pdfjsLib) throw new Error('PDF 도구를 불러오지 못했어요. 새로고침 후 다시 해 주세요.');
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
-    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-    const page = await pdf.getPage(1);
+    try {
+      return await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    } catch (e) {
+      throw new Error('이 PDF는 열 수 없어요. 다른 파일로 해 주세요.');
+    }
+  }
+
+  async function renderPdfPage(pdf, n) {
+    const page = await pdf.getPage(n);
     const v1 = page.getViewport({ scale: 1 });
     const scale = Math.min(3, MAX_SIDE / Math.max(v1.width, v1.height));
     const vp = page.getViewport({ scale });
@@ -49,7 +56,24 @@ const Media = (() => {
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
     await page.render({ canvasContext: ctx, viewport: vp }).promise;
-    return { blob: await canvasToJpeg(c), pages: pdf.numPages };
+    return canvasToJpeg(c);
+  }
+
+  async function pdfToJpeg(file) {
+    const pdf = await openPdf(file);
+    return { blob: await renderPdfPage(pdf, 1), pages: pdf.numPages };
+  }
+
+  // PDF 모든 쪽 → JPG 여러 장 (최대 max쪽)
+  async function pdfToJpegs(file, max, onProgress) {
+    const pdf = await openPdf(file);
+    const n = Math.min(pdf.numPages, max);
+    const blobs = [];
+    for (let i = 1; i <= n; i++) {
+      if (onProgress) onProgress(i, n);
+      blobs.push(await renderPdfPage(pdf, i));
+    }
+    return { blobs, total: pdf.numPages };
   }
 
   // 사진이든 PDF든 작품용 JPG 하나로
@@ -183,5 +207,5 @@ const Media = (() => {
     return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('작은 그림을 만들지 못했어요.'))), 'image/jpeg', 0.8));
   }
 
-  return { makeThumb, prepareArtwork, toMp3, canRecord, startRecording, extOf, fmtTime, MAX_AUDIO_SEC };
+  return { makeThumb, prepareArtwork, pdfToJpegs, imageToJpeg, toMp3, canRecord, startRecording, extOf, fmtTime, MAX_AUDIO_SEC };
 })();
